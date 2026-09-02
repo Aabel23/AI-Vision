@@ -14,20 +14,17 @@
     "'learning_rate' is read but not used yet: nothing updates the weights",
     "until the backward pass exists. It is here so the gap is visible."
   ],
-
-  "epochs": 2,
-  "samples_per_epoch": 3,
+  "epochs": 6,
+  "samples_per_epoch": 4,
   "learning_rate": 0.001,
-
   "forward_pipeline": "models/pipeline.json",
   "forward_until": "head",
+  "backward_chain": "models/backward.json",
   "split": "train",
-
   "loss_step": {
     "step": "loss",
     "input_file": "src/progress/head.npy",
     "target_file": "src/progress/target.npy"
   },
-
   "log_file": "src/progress/training.txt"
 }

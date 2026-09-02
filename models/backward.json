@@ -1,0 +1,131 @@
+{
+  "comment": [
+    "The backward chain, in the order gradients travel: from the loss at the",
+    "output, down through every layer, to the image. Same format as",
+    "models/pipeline.json and driven by the same kind of engine, so a key on",
+    "a step line is the name of an argument that step's main() accepts.",
+    "",
+    "Each entry names the forward array it needs. That is not a convenience:",
+    "a weight's gradient is the arriving gradient times the input that weight",
+    "was multiplied by, and pooling has to know which of four values won.",
+    "Neither can be recovered from the output alone, which is why the forward",
+    "pass leaves every stage on disk.",
+    "",
+    "grad_input.npy at the end is written and never read. An image is not a",
+    "weight and never gets updated; the chain runs to the end because one",
+    "that stopped early would be harder to check."
+  ],
+  "steps": [
+    {
+      "step": "loss_backward",
+      "input_file": "src/progress/head.npy",
+      "target_file": "src/progress/target.npy",
+      "output_file": "src/progress/grad_head.npy"
+    },
+    {
+      "step": "head_backward",
+      "grad_file": "src/progress/grad_head.npy",
+      "input_file": "src/progress/pool4.npy",
+      "kernel_grad_file": "src/progress/grad_head_kernel.npy",
+      "bias_grad_file": "src/progress/grad_head_bias.npy",
+      "input_grad_file": "src/progress/grad_pool4.npy",
+      "kernel_key": "head_kernel"
+    },
+    {
+      "step": "pool_backward",
+      "layer": 4,
+      "grad_file": "src/progress/grad_pool4.npy",
+      "forward_file": "src/progress/relu4.npy",
+      "output_file": "src/progress/grad_relu4.npy"
+    },
+    {
+      "step": "relu_backward",
+      "layer": 4,
+      "grad_file": "src/progress/grad_relu4.npy",
+      "forward_file": "src/progress/conv4.npy",
+      "output_file": "src/progress/grad_conv4.npy"
+    },
+    {
+      "step": "conv_backward",
+      "layer": 4,
+      "grad_file": "src/progress/grad_conv4.npy",
+      "forward_file": "src/progress/pool3.npy",
+      "kernel_grad_file": "src/progress/grad_conv4_kernel.npy",
+      "bias_grad_file": "src/progress/grad_conv4_bias.npy",
+      "input_grad_file": "src/progress/grad_pool3.npy",
+      "kernel_key": "conv4_kernel"
+    },
+    {
+      "step": "pool_backward",
+      "layer": 3,
+      "grad_file": "src/progress/grad_pool3.npy",
+      "forward_file": "src/progress/relu3.npy",
+      "output_file": "src/progress/grad_relu3.npy"
+    },
+    {
+      "step": "relu_backward",
+      "layer": 3,
+      "grad_file": "src/progress/grad_relu3.npy",
+      "forward_file": "src/progress/conv3.npy",
+      "output_file": "src/progress/grad_conv3.npy"
+    },
+    {
+      "step": "conv_backward",
+      "layer": 3,
+      "grad_file": "src/progress/grad_conv3.npy",
+      "forward_file": "src/progress/pool2.npy",
+      "kernel_grad_file": "src/progress/grad_conv3_kernel.npy",
+      "bias_grad_file": "src/progress/grad_conv3_bias.npy",
+      "input_grad_file": "src/progress/grad_pool2.npy",
+      "kernel_key": "conv3_kernel"
+    },
+    {
+      "step": "pool_backward",
+      "layer": 2,
+      "grad_file": "src/progress/grad_pool2.npy",
+      "forward_file": "src/progress/relu2.npy",
+      "output_file": "src/progress/grad_relu2.npy"
+    },
+    {
+      "step": "relu_backward",
+      "layer": 2,
+      "grad_file": "src/progress/grad_relu2.npy",
+      "forward_file": "src/progress/conv2.npy",
+      "output_file": "src/progress/grad_conv2.npy"
+    },
+    {
+      "step": "conv_backward",
+      "layer": 2,
+      "grad_file": "src/progress/grad_conv2.npy",
+      "forward_file": "src/progress/pool1.npy",
+      "kernel_grad_file": "src/progress/grad_conv2_kernel.npy",
+      "bias_grad_file": "src/progress/grad_conv2_bias.npy",
+      "input_grad_file": "src/progress/grad_pool1.npy",
+      "kernel_key": "conv2_kernel"
+    },
+    {
+      "step": "pool_backward",
+      "layer": 1,
+      "grad_file": "src/progress/grad_pool1.npy",
+      "forward_file": "src/progress/relu1.npy",
+      "output_file": "src/progress/grad_relu1.npy"
+    },
+    {
+      "step": "relu_backward",
+      "layer": 1,
+      "grad_file": "src/progress/grad_relu1.npy",
+      "forward_file": "src/progress/conv1.npy",
+      "output_file": "src/progress/grad_conv1.npy"
+    },
+    {
+      "step": "conv_backward",
+      "layer": 1,
+      "grad_file": "src/progress/grad_conv1.npy",
+      "forward_file": "src/progress/input.npy",
+      "kernel_grad_file": "src/progress/grad_conv1_kernel.npy",
+      "bias_grad_file": "src/progress/grad_conv1_bias.npy",
+      "input_grad_file": "src/progress/grad_input.npy",
+      "kernel_key": "conv1_kernel"
+    }
+  ]
+}

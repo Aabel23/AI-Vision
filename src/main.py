@@ -61,6 +61,8 @@ import sys
 import time
 
 from src import forward
+from src.backprob import backprop
+from src.backprob import update
 from src.detect import data_loader
 from src.detect import loss
 
@@ -82,6 +84,9 @@ def run_one_sample(sample, config):
                                      stop_after=config["forward_until"],
                                      loss_step=config["loss_step"])
 
+        backprop.run_backward(config["backward_chain"])
+        update.main(learning_rate=config["learning_rate"])
+
     return parts["total"]
 
 
@@ -91,7 +96,7 @@ def train(training_file=TRAINING_FILE):
     samples = samples[:config["samples_per_epoch"]]
 
     print(f"training on {len(samples)} samples, {config['epochs']} epochs")
-    print(f"  learning rate {config['learning_rate']} (nothing uses it yet)")
+    print(f"  learning rate {config['learning_rate']} ")
     print()
 
     epoch_losses = []

@@ -1,0 +1,160 @@
+# =============================================================================
+#  FILE     : src/backprob/backprop.py
+#  MODULE   : backprob
+#  STATUS   : IN DEVELOPMENT
+#  LOCKED ON: (not locked)
+# -----------------------------------------------------------------------------
+#  PURPOSE
+#      Run the backward chain: the steps models/backward.json lists, in order.
+#
+#  INTRODUCTION
+#      The mirror of src/forward.py, built the same way and for the same
+#      reason. It walks a step list, and for each entry looks the step name up
+#      to find the module that runs it, then passes the arguments that module
+#      accepts and drops the rest.
+#
+#      Gradients travel the opposite way to data:
+#
+#          loss -> head -> pool4 -> relu4 -> conv4 -> pool3 -> ... -> image
+#
+#      and every step leaves what it produced in src/progress, exactly as the
+#      forward steps do. After a run the gradient of all 98085 weights sits on
+#      disk, ready for whatever applies them.
+#
+#      This file performs no arithmetic, so a wrong number can never come from
+#      it, and it changes no weight: applying gradients is the update step.
+#
+#  CONTENTS
+#      - load_chain()  : read the step list
+#      - call_step()   : hand one entry to the module that runs it
+#      - run_backward(): every step, in order
+#
+#  DEPENDS ON (what this file needs)
+#      - models/backward.json
+#      - the five backward step modules beside this file
+#      - the arrays src/forward.py left in src/progress
+#
+#  USED BY (who needs this file)
+#      - src/main.py
+#
+#  RUN STANDALONE
+#      From the repository root, after a forward pass has run:
+#          python -m src.backprob.backprop
+# =============================================================================
+
+import inspect
+import json
+
+from src.backprob import conv_backward
+from src.backprob import head_backward
+from src.backprob import loss_backward
+from src.backprob import pool_backward
+from src.backprob import relu_backward
+
+# Which module runs each kind of backward step. Adding a new kind of layer means
+# a new module, one line here, and entries in the step list.
+STEP_FUNCTIONS = {
+    "loss_backward": loss_backward.main,
+    "head_backward": head_backward.main,
+    "pool_backward": pool_backward.main,
+    "relu_backward": relu_backward.main,
+    "conv_backward": conv_backward.main,
+}
+
+BACKWARD_FILE = "models/backward.json"
+
+
+def load_chain(backward_file=BACKWARD_FILE):
+    """
+    WHAT IT DOES
+        Read the ordered list of backward steps.
+
+    PARAMETERS
+        backward_file (str): the .json to read. Default BACKWARD_FILE.
+
+    RETURNS
+        list[dict]: one entry per step. Every entry has a 'step' naming which
+                    module runs it; the rest are arguments for that module.
+
+    RAISES
+        FileNotFoundError: the file does not exist.
+
+    EXAMPLE
+        len(load_chain())
+        -> 14
+    """
+    with open(backward_file, "r") as json_file:
+        return json.load(json_file)["steps"]
+
+
+def call_step(entry):
+    """
+    WHAT IT DOES
+        Run one entry of the backward list.
+
+    HOW IT WORKS (step by step)
+        1. Look the step name up in STEP_FUNCTIONS.
+        2. Ask that function which arguments it accepts.
+        3. Pass the entry's keys that match, and drop the rest. That is how
+           'step' gets left out, and how 'layer' reaches the steps that take a
+           layer number and not the two that do not.
+
+    PARAMETERS
+        entry (dict): one element of load_chain().
+
+    RETURNS
+        Whatever the step returned: an array, or a tuple of three for the two
+        steps that hold weights.
+
+    RAISES
+        KeyError: the step name is not registered in STEP_FUNCTIONS.
+
+    EXAMPLE
+        call_step({"step": "relu_backward", "layer": 4})
+    """
+    function = STEP_FUNCTIONS[entry["step"]]
+    accepted = inspect.signature(function).parameters
+
+    arguments = {name: value for name, value in entry.items()
+                 if name in accepted}
+
+    return function(**arguments)
+
+
+def run_backward(backward_file=BACKWARD_FILE):
+    """
+    WHAT IT DOES
+        Run every backward step, in order.
+
+    PARAMETERS
+        backward_file (str): the step list. Default BACKWARD_FILE.
+
+    RETURNS
+        The value the last step returned, which is the gradient reaching the
+        image.
+
+    RAISES
+        FileNotFoundError: a forward array this chain needs is missing, which
+                           means no forward pass ran first.
+
+    EXAMPLE
+        run_backward()[2].shape
+        -> (3, 128, 128)
+
+    NOTES
+        Nothing is returned that a caller needs. Every gradient is on disk by
+        the time this finishes, which is where the update step reads them from.
+    """
+    result = None
+
+    for entry in load_chain(backward_file):
+        result = call_step(entry)
+        print()
+
+    return result
+
+
+if __name__ == "__main__":
+    # Run from the repository root with:
+    #     python -m src.backprob.backprop
+    run_backward()
