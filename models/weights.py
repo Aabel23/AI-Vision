@@ -39,16 +39,23 @@
 #
 #  CONTENTS
 #      - create_weights() : build the full weight set as a dict of arrays
+#      - save_weights()   : write that dict to one .npz file
+#      - load_weights()   : read the learnable arrays back, unchanged
+#      - load_architecture(): read the stored architecture numbers
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
 #
 #  USED BY (who needs this file)
-#      - (nothing yet - the forward pass and the training loop come later)
+#      - src/detect/forward.py
+#      - src/detect/data_loader.py            for INPUT_SIZE and INPUT_CHANNELS
+#      - src/image_process/main/conv_filter.py, activate.py, pooling.py
 #
 #  RUN STANDALONE
 #      python models/weights.py
 # =============================================================================
+
+import os
 
 import numpy as np
 
@@ -64,6 +71,12 @@ KERNEL_SIZE = 3         # every conv layer slides a 3 x 3 window
 CONV_CHANNELS = [16, 32, 64, 128]   # number of filters per conv layer, in order
 GRID_SIZE = 8           # 128 halved by four maxpool layers -> 8 x 8 output grid
 VALUES_PER_CELL = 5     # objectness, tx, ty, tw, th - one box per grid cell
+
+# What each of those five values means, in the order the head stores them.
+# The decoder reads this list out of the archive rather than numbering the
+# rows itself, so a head predicting a different set of values only has to
+# change this line.
+VALUE_NAMES = ["objectness", "tx", "ty", "tw", "th"]
 HEAD_KERNEL_SIZE = 1    # the output layer mixes channels only, not neighbours
 
 DEFAULT_SEED = 0        # fixed seed so two runs produce identical weights
@@ -74,6 +87,20 @@ DEFAULT_SEED = 0        # fixed seed so two runs produce identical weights
 # surviving half must be twice as strong to keep the overall spread constant.
 # Source: He et al. 2015, "Delving Deep into Rectifiers", section 2.2.
 HE_GAIN = 2.0
+
+# Where the weight set is kept between runs, relative to the repository root.
+# The extension is .npz and not .npy on purpose: a .npy file holds exactly one
+# array, and a weight set is ten arrays of different shapes. A .npz is an
+# archive of named arrays, so the dict keys survive the round trip untouched.
+WEIGHTS_FILE = "models/weights.npz"
+
+# Architecture numbers are stored inside the .npz alongside the weights, under
+# this prefix. Without them the archive says how big each kernel is but not
+# what size image the network was built for, and INPUT_SIZE cannot be worked
+# out from any kernel: a convolution runs on an image of any size. The prefix
+# keeps them apart from the learnable arrays, so a training loop that walks
+# load_weights() never tries to nudge the number 128.
+ARCH_PREFIX = "arch_"
 
 
 def create_weights(random_seed: int = DEFAULT_SEED) -> dict:
@@ -145,6 +172,122 @@ def create_weights(random_seed: int = DEFAULT_SEED) -> dict:
     return weights
 
 
+def save_weights(weights: dict, output_path: str = WEIGHTS_FILE) -> None:
+    """
+    WHAT IT DOES
+        Write a whole weight set to one .npz archive on disk.
+
+    PARAMETERS
+        weights (dict)   : the dict returned by create_weights(), or the same
+                           dict after training has changed the numbers in it.
+        output_path (str): where to write. Default WEIGHTS_FILE.
+
+    RETURNS
+        None. The file is written as a side effect.
+
+    EXAMPLE
+        save_weights(create_weights(), "models/weights.npz")
+
+    NOTES
+        np.savez takes the dict apart into keyword arguments, so every key
+        becomes the name of one array inside the archive. Nothing is rounded
+        or rescaled: the float32 values come back bit for bit.
+    """
+    architecture = {
+        ARCH_PREFIX + "INPUT_SIZE": INPUT_SIZE,
+        ARCH_PREFIX + "INPUT_CHANNELS": INPUT_CHANNELS,
+        ARCH_PREFIX + "KERNEL_SIZE": KERNEL_SIZE,
+        ARCH_PREFIX + "GRID_SIZE": GRID_SIZE,
+        ARCH_PREFIX + "VALUES_PER_CELL": VALUES_PER_CELL,
+        ARCH_PREFIX + "HEAD_KERNEL_SIZE": HEAD_KERNEL_SIZE,
+        ARCH_PREFIX + "CONV_CHANNELS": np.array(CONV_CHANNELS),
+        ARCH_PREFIX + "VALUE_NAMES": np.array(VALUE_NAMES),
+    }
+    np.savez(output_path, **weights, **architecture)
+
+
+def load_weights(input_path: str = WEIGHTS_FILE) -> dict:
+    """
+    WHAT IT DOES
+        Read a weight set back from a .npz archive.
+
+    PARAMETERS
+        input_path (str): the archive to read. Default WEIGHTS_FILE.
+
+    RETURNS
+        dict: the same keys and the same arrays that were saved.
+
+    RAISES
+        FileNotFoundError: no weight file has been saved yet. Call
+                           create_weights() and save_weights() first.
+
+    EXAMPLE
+        weights = load_weights()
+        weights["conv1_kernel"].shape
+        -> (16, 3, 3, 3)
+
+    NOTES
+        np.load hands back a lazy archive object that reads each array only
+        when asked, and stops working once it is closed. The comprehension
+        below pulls every array out while the archive is still open, so the
+        caller gets a plain dict that outlives it.
+    """
+    if not os.path.exists(input_path):
+        raise FileNotFoundError(
+            f"{input_path} does not exist. Build it with: python -m models.weights")
+
+    with np.load(input_path) as archive:
+        return {name: archive[name] for name in archive.files
+                if not name.startswith(ARCH_PREFIX)}
+
+
+def load_architecture(input_path: str = WEIGHTS_FILE) -> dict:
+    """
+    WHAT IT DOES
+        Read the architecture numbers stored beside the weights.
+
+    PARAMETERS
+        input_path (str): the archive to read. Default WEIGHTS_FILE.
+
+    RETURNS
+        dict: keys without the prefix, such as 'INPUT_SIZE' and 'GRID_SIZE'.
+              Single numbers come back as int, CONV_CHANNELS as a list.
+
+    RAISES
+        FileNotFoundError: no weight file has been saved yet.
+
+    EXAMPLE
+        load_architecture()["INPUT_SIZE"]
+        -> 128
+
+    NOTES
+        This is what lets a step read 128 out of the archive instead of having
+        the number typed into it a second time.
+    """
+    if not os.path.exists(input_path):
+        raise FileNotFoundError(
+            f"{input_path} does not exist. Build it with: python -m models.weights")
+
+    architecture = {}
+
+    with np.load(input_path) as archive:
+        for name in archive.files:
+            if not name.startswith(ARCH_PREFIX):
+                continue
+
+            value = archive[name]
+            short_name = name[len(ARCH_PREFIX):]
+
+            if value.dtype.kind in "US":
+                architecture[short_name] = [str(item) for item in value]
+            elif value.ndim == 0:
+                architecture[short_name] = int(value)
+            else:
+                architecture[short_name] = value.tolist()
+
+    return architecture
+
+
 if __name__ == "__main__":
     # Run with: python models/weights.py
     weight_set = create_weights()
@@ -170,3 +313,17 @@ if __name__ == "__main__":
     actual_std = weight_set["conv1_kernel"].std()
     print(f"  conv1 expected spread   : {expected_std:.4f}")
     print(f"  conv1 actual spread     : {actual_std:.4f}")
+    print()
+
+    # Round trip: save the set, read it back, and prove nothing changed.
+    save_weights(weight_set)
+    reloaded = load_weights()
+
+    same_keys = sorted(reloaded) == sorted(weight_set)
+    same_values = all(np.array_equal(reloaded[name], weight_set[name])
+                      for name in weight_set)
+
+    print(f"  saved to                : {WEIGHTS_FILE}")
+    print(f"  file size               : {os.path.getsize(WEIGHTS_FILE)} bytes")
+    print(f"  same keys after reload  : {same_keys}")
+    print(f"  identical values        : {same_values}")

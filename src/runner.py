@@ -1,0 +1,241 @@
+# =============================================================================
+#  FILE     : src/runner.py
+#  MODULE   : (top level)
+#  STATUS   : IN DEVELOPMENT
+#  LOCKED ON: (not locked)
+# -----------------------------------------------------------------------------
+#  PURPOSE
+#      Run the FORWARD chain: the steps models/pipeline.json lists, in order,
+#      on one image.
+#
+#  INTRODUCTION
+#      Every step of this pipeline is a file that knows nothing about the
+#      others. Each reads an array from disk, does one thing, and writes an
+#      array back, which is why any of them runs on its own:
+#
+#          python -m src.image_process.main.pooling
+#
+#      This file is the engine that walks such a list. It is the only place
+#      that knows which module runs which kind of step, and it performs no
+#      arithmetic of its own, so a wrong number can never come from it. What
+#      order the steps go in is not written here either: that is read from a
+#      pipeline file.
+#
+#      This file drives one direction only: data flowing from an image towards
+#      a prediction. Running gradients back the other way will be a file beside
+#      this one, built the same way from a backward step list, and src/main.py
+#      will call one then the other inside its training loop.
+#
+#      Adding a new kind of layer takes three things and none of them is an
+#      edit to an existing step:
+#          1. a new module with a main() that takes and returns arrays
+#          2. one line in STEP_FUNCTIONS below
+#          3. entries in models/pipeline.json
+#
+#      Every key on a step line in that file is the name of an argument the
+#      step's main() accepts. This file passes the ones a given step takes and
+#      drops the rest, so a step with arguments nothing else has needs no
+#      change here either.
+#
+#      This file does NOT train and does NOT draw. It only sequences.
+#
+#  CONTENTS
+#      - load_pipeline() : read the step list
+#      - call_step()     : hand one entry to the module that runs it
+#      - run_pipeline()  : one image through every step, in order
+#      - load_training() : read the training settings
+#      - train()         : score sample after sample, epoch after epoch
+#
+#  DEPENDS ON (what this file needs)
+#      - numpy
+#      - models/pipeline.json
+#      - src/detect/data_loader.py, decode.py
+#      - src/image_process/main/conv_filter.py, activate.py, pooling.py, head.py
+#
+#  USED BY (who needs this file)
+#      - src/main.py
+#
+#  RUN STANDALONE
+#      Not meant to be. Run src/main.py instead.
+# =============================================================================
+
+import contextlib
+import inspect
+import io
+import json
+
+import numpy as np
+
+from src.detect import data_loader
+from src.detect import decode
+from src.detect import draw_boxes
+from src.detect import loss
+from src.image_process.main import activate
+from src.image_process.main import conv_filter
+from src.image_process.main import head
+from src.image_process.main import pooling
+
+# Which module runs each kind of step named in the pipeline file. This is the
+# one place a new kind of layer has to be registered.
+STEP_FUNCTIONS = {
+    "conv": conv_filter.main,
+    "relu": activate.main,
+    "pool": pooling.main,
+    "head": head.main,
+    "decode": decode.main,
+    "draw": draw_boxes.main,
+    "loss": loss.main,
+}
+
+# Where the step list lives, and which image to run when none is given. Both
+# relative to the repository root.
+PIPELINE_FILE = "models/pipeline.json"
+TRAINING_FILE = "models/training.json"
+
+# Which sample to run when none is given. The label is named separately rather
+# than worked out from the image path: guessing one from the other is a rule
+# that only holds until a dataset is laid out differently.
+SAMPLE_IMAGE = "data/images/train/00001bcc92282a38.jpg"
+SAMPLE_LABEL = "data/labels/train/00001bcc92282a38.txt"
+
+INPUT_ARRAY = "src/progress/input.npy"
+
+# Which entry of the step list to begin at, counting from 1. Leaving it at 1
+# runs everything. A larger number resumes from arrays an earlier run left in
+# src/progress, which saves repeating steps that have not changed.
+START_STEP = 1
+
+
+def load_pipeline(pipeline_file=PIPELINE_FILE):
+    """
+    WHAT IT DOES
+        Read the ordered list of steps.
+
+    PARAMETERS
+        pipeline_file (str): the .json to read. Default PIPELINE_FILE.
+
+    RETURNS
+        list[dict]: one entry per step. Every entry has a 'step' naming which
+                    module runs it; the remaining keys are arguments for that
+                    module's main().
+
+    RAISES
+        FileNotFoundError: the file does not exist.
+
+    EXAMPLE
+        len(load_pipeline())
+        -> 14
+    """
+    with open(pipeline_file, "r") as json_file:
+        return json.load(json_file)["steps"]
+
+
+def call_step(entry, runtime=None):
+    """
+    WHAT IT DOES
+        Run one entry of the pipeline file.
+
+    HOW IT WORKS (step by step)
+        1. Look the step name up in STEP_FUNCTIONS to find which module runs it.
+        2. Ask that function which arguments it accepts.
+        3. Pass the entry's keys that match, and silently drop the rest. That
+           is how 'step' and 'layer' get left out of a call that has no use for
+           them.
+
+    PARAMETERS
+        entry (dict)  : one element of load_pipeline().
+        runtime (dict): values only known while running, such as which photo is
+                        being processed. A step gets the ones it accepts, and a
+                        key written in the pipeline file wins over these.
+
+    RETURNS
+        Whatever the step returned, so an array for a layer and a list of
+        boxes for the decoder.
+
+    RAISES
+        KeyError: the step name is not registered in STEP_FUNCTIONS.
+
+    EXAMPLE
+        call_step({"step": "relu", "layer": 1,
+                   "input_file": "a.npy", "output_file": "b.npy"})
+    """
+    function = STEP_FUNCTIONS[entry["step"]]
+    accepted = inspect.signature(function).parameters
+
+    arguments = {}
+
+    if runtime is not None:
+        arguments.update({name: value for name, value in runtime.items()
+                          if name in accepted})
+
+    arguments.update({name: value for name, value in entry.items()
+                      if name in accepted})
+
+    return function(**arguments)
+
+
+def run_pipeline(image_path=SAMPLE_IMAGE, label_path=SAMPLE_LABEL,
+                 start_step=START_STEP, pipeline_file=PIPELINE_FILE,
+                 stop_after=None):
+    """
+    WHAT IT DOES
+        Send one image through the steps listed in the pipeline file.
+
+    HOW IT WORKS (step by step)
+        1. When starting at the first step, read the image and write it as the
+           first array of the chain. That file is the only one no step
+           produces on its own. When resuming later, skip it.
+        2. Read the step list.
+        3. Hand each entry from start_step onwards to the module that runs it.
+
+    PARAMETERS
+        image_path (str)   : the .jpg to run. Default SAMPLE_IMAGE. Ignored
+                             when start_step is above 1.
+        label_path (str)   : the matching .txt. Only steps that score against
+                             ground truth ask for it, so the inference chain
+                             never touches it.
+        start_step (int)   : which entry to begin at, counting from 1.
+        pipeline_file (str): the step list. Default PIPELINE_FILE.
+        stop_after (str)   : stop once a step of this name has run. Training
+                             uses it to stop at the head, since scoring reads
+                             the raw grid and never needs the drawn picture.
+
+    RETURNS
+        The value the last step returned, so a list of box dicts when the
+        pipeline ends with the decoder.
+
+    RAISES
+        FileNotFoundError: an earlier step never wrote the array this one
+                           expects to read.
+
+    EXAMPLE
+        len(run_pipeline())
+        -> 62
+        run_pipeline(start_step=7)     # reuses pool2.npy, redoes the rest
+        run_pipeline(stop_after="head")   # skips decode and draw
+    """
+    if start_step == 1:
+        pixels = data_loader.load_image(image_path)
+        np.save(INPUT_ARRAY, pixels)
+
+        print(f"input  {image_path}")
+        print(f"  wrote  {INPUT_ARRAY}  {pixels.shape}")
+    else:
+        print(f"input  skipped, resuming at step {start_step}")
+
+    print()
+
+    steps = load_pipeline(pipeline_file)
+    runtime = {"image_file": image_path, "label_file": label_path}
+    result = None
+
+    for entry in steps[start_step - 1:]:
+        result = call_step(entry, runtime)
+        print()
+
+        if stop_after is not None and entry["step"] == stop_after:
+            break
+
+    return result
+
+

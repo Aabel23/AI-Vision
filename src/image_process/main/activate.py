@@ -5,60 +5,97 @@
 #  LOCKED ON: (not locked)
 # -----------------------------------------------------------------------------
 #  PURPOSE
-#      Delete every negative number a convolution layer produced.
+#      Delete every negative number one convolution layer produced, reading
+#      from disk and writing back to disk.
 #
 #  INTRODUCTION
-#      This file used to read conv.jpg, apply ReLU and write activate.jpg.
-#      Measured on the real files, that version changed exactly 0 pixels: the
-#      np.clip(0, 255) needed to save a .jpg had already removed every
-#      negative value before ReLU ever saw it.
+#      This file is one isolated step of the pipeline. It imports nothing from
+#      this project and it needs no weights at all: ReLU has nothing to learn,
+#      so the archive is never opened here.
 #
-#      It now takes an array and returns an array, so the negatives survive
-#      long enough to be removed on purpose:
+#          src/progress/conv{LAYER}.npy   what the convolution produced
+#                        |
+#                        v
+#          src/progress/relu{LAYER}.npy   the same array with negatives gone
 #
-#          (16, 128, 128) with 84838 negatives  ->  those 84838 become 0
+#      LAYER at the top decides which layer this run handles, and picks both
+#      file names from it.
 #
-#      Why the network needs this at all: conv is a multiply-and-add, which is
-#      a straight line. Stacking four straight lines gives another straight
-#      line, so four conv layers without ReLU would be no stronger than one.
-#      ReLU is the bend between them, and bends are what let the network
-#      describe a shape as complicated as a person.
+#      Why the network needs this at all: convolution is a multiply-and-add,
+#      which is a straight line. Stacking four straight lines gives another
+#      straight line, so four conv layers without ReLU would be no stronger
+#      than one. ReLU is the bend between them.
 #
-#      ReLU has no weights of its own, so training never changes what it does.
+#      An earlier version of this file read conv.jpg and wrote activate.jpg.
+#      Measured on the real files, it changed exactly 0 pixels: the clipping
+#      needed to save a .jpg had already removed every negative value before
+#      ReLU saw it. Reading and writing .npy is what makes this step do
+#      anything at all.
 #
-#      This file does NOT convolve, does NOT pool, does NOT train. It only
-#      applies the activation.
+#      This file does NOT convolve, does NOT pool and does NOT chain itself to
+#      anything.
 #
 #  CONTENTS
-#      - relu() : array of any shape -> same shape, negatives replaced by 0
+#      - input_path()  : LAYER -> which .npy to read
+#      - output_path() : LAYER -> which .npy to write
+#      - relu()        : array of any shape -> negatives replaced by 0
+#      - main()        : read, activate, write
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/image_process/main/conv_filter.py  (standalone test only)
-#      - src/detect/data_loader.py              (standalone test only)
-#      - models/weights.py                      (standalone test only)
+#      - src/progress/conv{LAYER}.npy
 #
 #  USED BY (who needs this file)
-#      - (nothing yet - the full forward pass comes later)
+#      - whatever runs the layers in order later on
 #
 #  RUN STANDALONE
-#      From the repository root:
+#      From the repository root, after setting LAYER below:
 #          python -m src.image_process.main.activate
 # =============================================================================
 
 import numpy as np
 
-from models.weights import create_weights
-from src.detect.data_loader import load_image
-from src.image_process.main.conv_filter import conv2d, save_feature_map
+# Where intermediate arrays are kept, relative to the repository root.
+PROGRESS_FOLDER = "src/progress"
 
-# Which feature map gets written to disk for a visual check.
-FEATURE_MAP_TO_SAVE = 0
+# Which layer this run handles. 1 to 4 are the convolution blocks. There is no
+# layer 5 here: the output head deliberately has no activation after it, so
+# that its five numbers stay free to go negative.
+LAYER = 1
 
-# Where the standalone test reads from and writes to, relative to the repo root.
-SAMPLE_IMAGE = "data/images/train/00001bcc92282a38.jpg"
-BEFORE_IMAGE = "src/progress/before_relu.jpg"
-AFTER_IMAGE = "src/progress/after_relu.jpg"
+
+def input_path(layer):
+    """
+    WHAT IT DOES
+        Work out which .npy file this layer reads.
+
+    PARAMETERS
+        layer (int): 1 to 4.
+
+    RETURNS
+        str: the convolution output of the same layer.
+
+    EXAMPLE
+        input_path(2)  -> "src/progress/conv2.npy"
+    """
+    return f"{PROGRESS_FOLDER}/conv{layer}.npy"
+
+
+def output_path(layer):
+    """
+    WHAT IT DOES
+        Work out which .npy file this layer writes.
+
+    PARAMETERS
+        layer (int): 1 to 4.
+
+    RETURNS
+        str: the path this step saves to.
+
+    EXAMPLE
+        output_path(2)  -> "src/progress/relu2.npy"
+    """
+    return f"{PROGRESS_FOLDER}/relu{layer}.npy"
 
 
 def relu(x):
@@ -80,33 +117,61 @@ def relu(x):
 
     NOTES
         np.maximum compares element by element, so the shape of x does not
-        matter. The same one line works on a 2D exercise image and on a 4D
-        batch of feature maps.
+        matter. Note it is np.maximum and not np.max: the first compares two
+        things, the second finds the largest value inside one array.
     """
     return np.maximum(0, x)
+
+
+def main(layer=LAYER, input_file=None, output_file=None):
+    """
+    WHAT IT DOES
+        Run this step: read the convolution output, drop its negatives, write
+        the result.
+
+    PARAMETERS
+        layer (int)      : which layer to run. Defaults to the LAYER constant,
+                           so a plain command line run needs no argument. It
+                           only supplies the two defaults below.
+        input_file (str) : array to read. Defaults to input_path(layer).
+        output_file (str): array to write. Defaults to output_path(layer).
+
+    RETURNS
+        np.ndarray: the array that was written, so a caller can use it without
+                    reading the file back.
+
+    EXAMPLE
+        main(1).min()
+        -> 0.0
+        main(input_file="a.npy", output_file="b.npy")
+
+    NOTES
+        Both defaults are a convention, never a requirement. This step has no
+        weights, so a file name is the only thing it needs told.
+    """
+    if input_file is None:
+        input_file = input_path(layer)
+
+    if output_file is None:
+        output_file = output_path(layer)
+
+    x = np.load(input_file)
+    y = relu(x)
+
+    np.save(output_file, y)
+
+    erased = int((x < 0).sum())
+
+    print(f"relu layer {layer}")
+    print(f"  read   {input_file}  {x.shape}")
+    print(f"  wrote  {output_file}  {y.shape}")
+    print(f"  erased {erased} of {x.size} values ({100 * erased / x.size:.1f}%)")
+    print(f"  range  {y.min():+.4f} to {y.max():+.4f}")
+
+    return y
 
 
 if __name__ == "__main__":
     # Run from the repository root with:
     #     python -m src.image_process.main.activate
-    x = load_image(SAMPLE_IMAGE)
-    weights = create_weights()
-
-    convolved = conv2d(x, weights["conv1_kernel"], weights["conv1_bias"])
-    activated = relu(convolved)
-
-    negative_count = int((convolved < 0).sum())
-    total_count = convolved.size
-
-    print("Shape          :", convolved.shape, "(unchanged by ReLU)")
-    print("Before ReLU    : %.3f to %.3f" % (convolved.min(), convolved.max()))
-    print("After  ReLU    : %.3f to %.3f" % (activated.min(), activated.max()))
-    print("Values erased  : %d of %d (%.1f%%)"
-          % (negative_count, total_count, 100 * negative_count / total_count))
-
-    # Two side outputs for the eye only. Nothing ever reads them back: the
-    # array above is what the next layer receives.
-    save_feature_map(convolved[FEATURE_MAP_TO_SAVE], BEFORE_IMAGE)
-    save_feature_map(activated[FEATURE_MAP_TO_SAVE], AFTER_IMAGE)
-    print("Saved:", BEFORE_IMAGE)
-    print("Saved:", AFTER_IMAGE)
+    main()

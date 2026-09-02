@@ -1,0 +1,33 @@
+{
+  "comment": [
+    "Settings for a training run. This file does NOT list the layers: that is",
+    "models/pipeline.json, and training reuses it rather than copying it.",
+    "",
+    "'forward_until' stops the chain at the head, because the loss reads the",
+    "raw grid. Going on to decode and draw would be work thrown away on every",
+    "sample.",
+    "",
+    "'samples_per_epoch' exists because one full pass over all 13754 training",
+    "images takes about 19 hours of forward alone on this machine. Keep it",
+    "small while the machinery is being checked, then raise it.",
+    "",
+    "'learning_rate' is read but not used yet: nothing updates the weights",
+    "until the backward pass exists. It is here so the gap is visible."
+  ],
+
+  "epochs": 2,
+  "samples_per_epoch": 3,
+  "learning_rate": 0.001,
+
+  "forward_pipeline": "models/pipeline.json",
+  "forward_until": "head",
+  "split": "train",
+
+  "loss_step": {
+    "step": "loss",
+    "input_file": "src/progress/head.npy",
+    "target_file": "src/progress/target.npy"
+  },
+
+  "log_file": "src/progress/training.txt"
+}

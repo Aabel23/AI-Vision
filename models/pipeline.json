@@ -1,0 +1,45 @@
+{
+  "comment": [
+    "The order the steps run in, and nothing else. Every path is relative to",
+    "the repository root. src/main.py reads this file and calls one module per",
+    "entry; no Python file knows what comes before or after it.",
+    "",
+    "'step' picks which module runs. src/main.py maps those names to modules,",
+    "so a new kind of layer means a new module plus one line in that map plus",
+    "entries here - no edit to any existing step.",
+    "",
+    "Every key on a step line is the name of an argument that step's main()",
+    "accepts. src/main.py passes the ones a given step takes and drops the",
+    "rest, so a new step with new arguments needs no change there either.",
+    "",
+    "src/progress/input.npy is not produced by any entry here: src/main.py",
+    "writes it from the image before running this list.",
+    "",
+    "The last step has no 'image_file'. src/main.py supplies that at run time,",
+    "because only it knows which photo is being processed. A key written here",
+    "wins over the one it would have supplied."
+  ],
+  "steps": [
+    {"step": "conv", "layer": 1, "input_file": "src/progress/input.npy", "output_file": "src/progress/conv1.npy", "kernel_key": "conv1_kernel", "bias_key": "conv1_bias"},
+    {"step": "relu", "layer": 1, "input_file": "src/progress/conv1.npy", "output_file": "src/progress/relu1.npy"},
+    {"step": "pool", "layer": 1, "input_file": "src/progress/relu1.npy", "output_file": "src/progress/pool1.npy"},
+
+    {"step": "conv", "layer": 2, "input_file": "src/progress/pool1.npy", "output_file": "src/progress/conv2.npy", "kernel_key": "conv2_kernel", "bias_key": "conv2_bias"},
+    {"step": "relu", "layer": 2, "input_file": "src/progress/conv2.npy", "output_file": "src/progress/relu2.npy"},
+    {"step": "pool", "layer": 2, "input_file": "src/progress/relu2.npy", "output_file": "src/progress/pool2.npy"},
+
+    {"step": "conv", "layer": 3, "input_file": "src/progress/pool2.npy", "output_file": "src/progress/conv3.npy", "kernel_key": "conv3_kernel", "bias_key": "conv3_bias"},
+    {"step": "relu", "layer": 3, "input_file": "src/progress/conv3.npy", "output_file": "src/progress/relu3.npy"},
+    {"step": "pool", "layer": 3, "input_file": "src/progress/relu3.npy", "output_file": "src/progress/pool3.npy"},
+
+    {"step": "conv", "layer": 4, "input_file": "src/progress/pool3.npy", "output_file": "src/progress/conv4.npy", "kernel_key": "conv4_kernel", "bias_key": "conv4_bias"},
+    {"step": "relu", "layer": 4, "input_file": "src/progress/conv4.npy", "output_file": "src/progress/relu4.npy"},
+    {"step": "pool", "layer": 4, "input_file": "src/progress/relu4.npy", "output_file": "src/progress/pool4.npy"},
+
+    {"step": "head", "layer": 5, "input_file": "src/progress/pool4.npy", "output_file": "src/progress/head.npy", "kernel_key": "head_kernel", "bias_key": "head_bias"},
+
+    {"step": "decode", "layer": 6, "input_file": "src/progress/head.npy", "output_file": "src/progress/boxes.txt"},
+
+    {"step": "draw", "layer": 7, "boxes_file": "src/progress/boxes.txt", "output_file": "src/progress/boxes.jpg"}
+  ]
+}
