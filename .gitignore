@@ -31,3 +31,6 @@ checkpoints/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated feature maps and intermediate arrays
+src/progress/
