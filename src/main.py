@@ -15,14 +15,14 @@
 #          train    loop over samples and epochs: forward, score, and later
 #                   backward and update
 #
-#      The forward chain is driven by src/runner.py. When the backward pass
+#      The forward chain is driven by src/forward.py. When the backward pass
 #      exists it will be driven by a matching file beside it, and this file
 #      will call one after the other inside the loop below. That is the whole
 #      shape:
 #
 #          for each epoch
 #              for each sample
-#                  forward   src/runner.py
+#                  forward   src/forward.py
 #                  score     the loss step
 #                  backward  (not written yet)
 #                  update    (not written yet)
@@ -43,7 +43,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - models/training.json
-#      - src/runner.py, src/detect/data_loader.py, src/detect/loss.py
+#      - src/forward.py, src/detect/data_loader.py, src/detect/loss.py
 #
 #  USED BY (who needs this file)
 #      - nothing; this is the entry point
@@ -60,7 +60,7 @@ import json
 import sys
 import time
 
-from src import runner
+from src import forward
 from src.detect import data_loader
 from src.detect import loss
 
@@ -68,92 +68,24 @@ TRAINING_FILE = "models/training.json"
 
 
 def load_training(training_file=TRAINING_FILE):
-    """
-    WHAT IT DOES
-        Read the settings for a training run.
 
-    PARAMETERS
-        training_file (str): the .json to read. Default TRAINING_FILE.
-
-    RETURNS
-        dict: keys 'epochs', 'samples_per_epoch', 'learning_rate',
-              'forward_pipeline', 'forward_until', 'split', 'loss_step' and
-              'log_file'.
-
-    RAISES
-        FileNotFoundError: the file does not exist.
-
-    EXAMPLE
-        load_training()["epochs"]
-        -> 2
-
-    NOTES
-        Nothing about the network is described in that file. The layers stay in
-        models/pipeline.json, which training reuses rather than copies.
-    """
     with open(training_file, "r") as json_file:
         return json.load(json_file)
 
 
 def run_one_sample(sample, config):
-    """
-    WHAT IT DOES
-        Push one sample forward through the network and score it.
 
-    HOW IT WORKS (step by step)
-        1. Run the forward chain as far as the step named in 'forward_until'.
-        2. Hand the loss step the label belonging to this sample.
-        3. Swallow everything the steps print. Fourteen steps times hundreds of
-           samples would bury the one line per epoch that matters.
-
-    PARAMETERS
-        sample (dict): from data_loader.list_samples(), holding 'image_path'
-                       and 'label_path'.
-        config (dict): from load_training().
-
-    RETURNS
-        float: the total loss for this sample.
-
-    EXAMPLE
-        run_one_sample(samples[0], config)
-        -> 66.8957
-
-    NOTES
-        The backward pass and the weight update belong here, after the score,
-        once they exist.
-    """
     with contextlib.redirect_stdout(io.StringIO()):
-        runner.run_pipeline(image_path=sample["image_path"],
-                            label_path=sample["label_path"],
-                            pipeline_file=config["forward_pipeline"],
-                            stop_after=config["forward_until"])
-
-        parts = runner.call_step(config["loss_step"],
-                                 {"label_file": sample["label_path"]})
+        parts = forward.run_pipeline(image_path=sample["image_path"],
+                                     label_path=sample["label_path"],
+                                     pipeline_file=config["forward_pipeline"],
+                                     stop_after=config["forward_until"],
+                                     loss_step=config["loss_step"])
 
     return parts["total"]
 
 
 def train(training_file=TRAINING_FILE):
-    """
-    WHAT IT DOES
-        Run every epoch, appending one row to the log after each one.
-
-    PARAMETERS
-        training_file (str): the settings to use. Default TRAINING_FILE.
-
-    RETURNS
-        list[float]: the average loss of each epoch, in order.
-
-    EXAMPLE
-        train()
-        -> [69.1914, 69.1914]
-
-    NOTES
-        The averages repeat exactly until the backward pass exists, because
-        nothing changes the weights between epochs. A second epoch that differs
-        from the first before then would mean something is wrong.
-    """
     config = load_training(training_file)
     samples = data_loader.list_samples(config["split"])
     samples = samples[:config["samples_per_epoch"]]
@@ -186,7 +118,7 @@ def train(training_file=TRAINING_FILE):
 # What each mode name leads to. Adding a mode is one line here plus whatever
 # module carries it.
 MODES = {
-    "detect": runner.run_pipeline,
+    "detect": forward.run_pipeline,
     "train": train,
 }
 

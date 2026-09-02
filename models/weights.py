@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : models/weights.py
 #  MODULE   : models
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Create the starting weight set of the person-detection network.
@@ -47,9 +47,8 @@
 #      - numpy
 #
 #  USED BY (who needs this file)
-#      - src/detect/forward.py
-#      - src/detect/data_loader.py            for INPUT_SIZE and INPUT_CHANNELS
-#      - src/image_process/main/conv_filter.py, activate.py, pooling.py
+#      - nothing imports this module any more. Every step reads what it needs
+#        straight out of models/weights.npz, which this file is what builds.
 #
 #  RUN STANDALONE
 #      python models/weights.py

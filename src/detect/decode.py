@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/decode.py
 #  MODULE   : detect
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Turn the prediction grid into a list of boxes written in label format.

@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/image_process/main/conv_filter.py
 #  MODULE   : image_process / main
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Run one convolution layer, reading its input from disk and writing its

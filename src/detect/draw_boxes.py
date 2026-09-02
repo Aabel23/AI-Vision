@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/draw_boxes.py
 #  MODULE   : detect
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Draw a list of boxes onto a photo so a human can see where they landed.

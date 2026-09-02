@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/data_loader.py
 #  MODULE   : detect
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Read one dataset sample from disk: the image and its box labels.
@@ -44,12 +44,10 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy, PIL
-#      - models/weights.py, for INPUT_SIZE and INPUT_CHANNELS
+#      - models/weights.npz, for the size images are resized to
 #
 #  USED BY (who needs this file)
-#      - src/image_process/main/conv_filter.py  (standalone test)
-#      - src/image_process/main/activate.py     (standalone test)
-#      - src/image_process/main/pooling.py      (standalone test)
+#      - src/forward.py, src/main.py
 #
 #  RUN STANDALONE
 #      From the repository root:
@@ -61,7 +59,13 @@ import os
 import numpy as np
 from PIL import Image
 
-from models.weights import INPUT_SIZE, INPUT_CHANNELS
+# Where the architecture is described, relative to the repository root. The
+# size an image must be resized to is read from the archive rather than
+# imported, so this file, like every other step, depends on no other .py here.
+# That number cannot be worked out from any kernel: a convolution runs on an
+# image of any size.
+WEIGHTS_FILE = "models/weights.npz"
+INPUT_SIZE_KEY = "arch_INPUT_SIZE"
 
 # A .jpg pixel is a whole number 0-255. Dividing by this maximum rescales it
 # to 0.0-1.0.
@@ -95,7 +99,30 @@ LABEL_EXTENSION = ".txt"
 DEFAULT_SEED = 0
 
 
-def load_image(image_path: str) -> np.ndarray:
+def load_input_size(weights_file=WEIGHTS_FILE):
+    """
+    WHAT IT DOES
+        Read the side length every image is resized to.
+
+    PARAMETERS
+        weights_file (str): the .npz to read. Default WEIGHTS_FILE.
+
+    RETURNS
+        int: 128 for the network as it currently stands.
+
+    RAISES
+        FileNotFoundError: the archive does not exist.
+
+    EXAMPLE
+        load_input_size()
+        -> 128
+    """
+    with np.load(weights_file) as archive:
+        return int(archive[INPUT_SIZE_KEY])
+
+
+def load_image(image_path: str, input_size=None,
+               weights_file=WEIGHTS_FILE) -> np.ndarray:
     """
     WHAT IT DOES
         Read one .jpg and turn it into the array the network expects.
@@ -110,11 +137,14 @@ def load_image(image_path: str) -> np.ndarray:
         5. Move the channel axis to the front, giving (channels, height, width).
 
     PARAMETERS
-        image_path (str): path to the .jpg file.
-                          Example: "data/images/train/00001bcc92282a38.jpg"
+        image_path (str) : path to the .jpg file.
+                           Example: "data/images/train/00001bcc92282a38.jpg"
+        input_size (int) : side length to resize to. Read from the archive
+                           when left out.
+        weights_file (str): the .npz holding that number.
 
     RETURNS
-        np.ndarray: float32, shape (INPUT_CHANNELS, INPUT_SIZE, INPUT_SIZE),
+        np.ndarray: float32, shape (3, input_size, input_size),
                     centred on 0 with a spread near 1. A black pixel lands
                     near -1.5 and a white one near +2.0, so the range is
                     wider than -1 to +1.
@@ -128,8 +158,11 @@ def load_image(image_path: str) -> np.ndarray:
         squashed horizontally. Real YOLO pads the image to a square first
         (letterboxing) to avoid this. Kept simple on purpose for now.
     """
+    if input_size is None:
+        input_size = load_input_size(weights_file)
+
     image = Image.open(image_path).convert("RGB")
-    image = image.resize((INPUT_SIZE, INPUT_SIZE))
+    image = image.resize((input_size, input_size))
 
     pixels = np.asarray(image, dtype=np.float32)
     # pixels is (height, width, channels) here, so the 3-element mean and

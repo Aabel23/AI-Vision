@@ -1,12 +1,11 @@
 # =============================================================================
-#  FILE     : src/runner.py
+#  FILE     : src/forward.py
 #  MODULE   : (top level)
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
-#      Run the FORWARD chain: the steps models/pipeline.json lists, in order,
-#      on one image.
+#      Run the forward chain on one image: convolution through to the score.
 #
 #  INTRODUCTION
 #      Every step of this pipeline is a file that knows nothing about the
@@ -22,9 +21,10 @@
 #      pipeline file.
 #
 #      This file drives one direction only: data flowing from an image towards
-#      a prediction. Running gradients back the other way will be a file beside
-#      this one, built the same way from a backward step list, and src/main.py
-#      will call one then the other inside its training loop.
+#      a prediction, and on into the loss when a scoring step is handed to it.
+#      Running gradients back the other way is src/backprop.py, built the same
+#      way from a backward step list. src/main.py calls one then the other
+#      inside its training loop and controls nothing else.
 #
 #      Adding a new kind of layer takes three things and none of them is an
 #      edit to an existing step:
@@ -59,9 +59,7 @@
 #      Not meant to be. Run src/main.py instead.
 # =============================================================================
 
-import contextlib
 import inspect
-import io
 import json
 
 import numpy as np
@@ -176,7 +174,7 @@ def call_step(entry, runtime=None):
 
 def run_pipeline(image_path=SAMPLE_IMAGE, label_path=SAMPLE_LABEL,
                  start_step=START_STEP, pipeline_file=PIPELINE_FILE,
-                 stop_after=None):
+                 stop_after=None, loss_step=None):
     """
     WHAT IT DOES
         Send one image through the steps listed in the pipeline file.
@@ -199,6 +197,10 @@ def run_pipeline(image_path=SAMPLE_IMAGE, label_path=SAMPLE_LABEL,
         stop_after (str)   : stop once a step of this name has run. Training
                              uses it to stop at the head, since scoring reads
                              the raw grid and never needs the drawn picture.
+        loss_step (dict)   : a scoring step to run once the chain has finished,
+                             described the same way a pipeline entry is. Given
+                             one, this file runs from convolution all the way
+                             to the score and hands that back.
 
     RETURNS
         The value the last step returned, so a list of box dicts when the
@@ -235,6 +237,10 @@ def run_pipeline(image_path=SAMPLE_IMAGE, label_path=SAMPLE_LABEL,
 
         if stop_after is not None and entry["step"] == stop_after:
             break
+
+    if loss_step is not None:
+        result = call_step(loss_step, runtime)
+        print()
 
     return result
 

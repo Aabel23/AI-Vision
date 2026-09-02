@@ -1,256 +1,238 @@
 # Pipeline Reference
 
 **Date:** 2026-09-02
-**Subject:** how one image travels from a `.jpg` on disk to a list of predicted
-boxes, and how to run any part of that journey on its own.
+**Subject:** how one image travels from a `.jpg` to a prediction or a score,
+and how to run any part of that journey on its own.
 
 ---
 
-## 1. The rule this pipeline is built on
+## 1. The rule this is built on
 
 Every step is a file that **knows nothing about the other steps**. It reads an
-array from disk, does exactly one thing, and writes an array back. None of them
-imports another step, and none of them imports `models/weights.py`.
+array from disk, does one thing, and writes an array back. No step imports
+another step, and since this revision no step imports `models/weights.py`
+either: what a step needs from the model comes out of `models/weights.npz`.
 
-That buys two things:
+That buys three things.
 
 - **Any step runs on its own.** `python -m src.image_process.main.pooling` works
   whether or not anything else ran today, as long as its input file exists.
-- **Every stage stays on disk.** After a run, all fourteen arrays are still in
-  `src/progress/` and can be opened and inspected without repeating the work.
+- **Every stage stays on disk.** After a run all the arrays sit in
+  `src/progress/` and can be opened without repeating the work. The backward
+  pass will need exactly that record.
+- **A bigger model does not mean rewriting this.** What runs, in what order,
+  reading and writing what, is described in `models/pipeline.json`, not in
+  Python.
 
-Exactly one file is allowed to know the order: `src/main.py`. It performs no
-arithmetic, so a wrong number can never be blamed on it.
+Verified with an import scan across every file:
 
-Verified import counts, where "internal" means an import from this project:
-
-| File | Lines | Internal imports |
+| File | Lines | Imports from this project |
 |---|---|---|
-| `src/image_process/main/conv_filter.py` | 240 | **0** |
-| `src/image_process/main/activate.py` | 163 | **0** |
-| `src/image_process/main/pooling.py` | 195 | **0** |
-| `src/image_process/main/head.py` | 238 | **0** |
-| `src/detect/decode.py` | 257 | **0** |
-| `models/weights.py` | 320 | **0** |
-| `src/main.py` | 119 | 6 - this is the wiring file |
-| `src/detect/data_loader.py` | 334 | 1 - see section 7 |
-| `src/detect/draw_boxes.py` | 152 | 2 - not converted yet |
+| `src/image_process/main/conv_filter.py` | 274 | **none** |
+| `src/image_process/main/activate.py` | 178 | **none** |
+| `src/image_process/main/pooling.py` | 214 | **none** |
+| `src/image_process/main/head.py` | 262 | **none** |
+| `src/detect/data_loader.py` | 368 | **none** |
+| `src/detect/decode.py` | 316 | **none** |
+| `src/detect/draw_boxes.py` | 248 | **none** |
+| `src/detect/loss.py` | 413 | **none** |
+| `models/weights.py` | 329 | **none** |
+| `src/forward.py` | 248 | the step modules - this is the engine |
+| `src/main.py` | 138 | `forward`, `data_loader`, `loss` - this is the controller |
+
+No file reports an unused import.
 
 ---
 
-## 2. The whole journey
+## 2. Who does what
 
-Measured on `data/images/train/00001bcc92282a38.jpg`, a 1024 x 683 photo.
+```
+src/main.py       the way in, and the epoch loop. No arithmetic happens here.
+   |
+   +--> src/forward.py     drives a step list: convolution through to the score
+   +--> src/backprop.py    the same idea in reverse.  NOT WRITTEN YET
+```
 
-| # | Step | Reads | Writes | Shape out | Bytes |
-|---|---|---|---|---|---|
-| 0 | `data_loader.load_image` | the `.jpg` | `input.npy` | `(3, 128, 128)` | 196 736 |
-| 1 | `conv_filter` layer 1 | `input.npy` | `conv1.npy` | `(16, 128, 128)` | 1 048 704 |
-| 2 | `activate` layer 1 | `conv1.npy` | `relu1.npy` | `(16, 128, 128)` | 1 048 704 |
-| 3 | `pooling` layer 1 | `relu1.npy` | `pool1.npy` | `(16, 64, 64)` | 262 272 |
-| 4 | `conv_filter` layer 2 | `pool1.npy` | `conv2.npy` | `(32, 64, 64)` | 524 416 |
-| 5 | `activate` layer 2 | `conv2.npy` | `relu2.npy` | `(32, 64, 64)` | 524 416 |
-| 6 | `pooling` layer 2 | `relu2.npy` | `pool2.npy` | `(32, 32, 32)` | 131 200 |
-| 7 | `conv_filter` layer 3 | `pool2.npy` | `conv3.npy` | `(64, 32, 32)` | 262 272 |
-| 8 | `activate` layer 3 | `conv3.npy` | `relu3.npy` | `(64, 32, 32)` | 262 272 |
-| 9 | `pooling` layer 3 | `relu3.npy` | `pool3.npy` | `(64, 16, 16)` | 65 664 |
-| 10 | `conv_filter` layer 4 | `pool3.npy` | `conv4.npy` | `(128, 16, 16)` | 131 200 |
-| 11 | `activate` layer 4 | `conv4.npy` | `relu4.npy` | `(128, 16, 16)` | 131 200 |
-| 12 | `pooling` layer 4 | `relu4.npy` | `pool4.npy` | `(128, 8, 8)` | 32 896 |
-| 13 | `head` | `pool4.npy` | `head.npy` | `(5, 8, 8)` | 1 408 |
-| 14 | `decode` | `head.npy` | `boxes.txt` | 62 boxes | 4 969 |
+`src/main.py` controls: which mode, how many epochs, how many samples, and it
+appends one row to the training log per epoch. Everything else it delegates.
 
-A full run from an empty `src/progress/` takes **4.93 s**.
-
-Two rules explain every shape change in that table:
-
-- **Convolution changes the channel count and nothing else.** Padding keeps the
-  height and width intact.
-- **Pooling changes height and width and nothing else.** It halves both and
-  never mixes one map into another.
-
-So reading a shape is enough to say which operation just ran.
+`src/forward.py` is the engine. It reads a step list, and for each entry looks
+the step name up in `STEP_FUNCTIONS` to find the module that runs it. It then
+asks that function which arguments it accepts, passes the entry's keys that
+match, and drops the rest. That is why an entry can carry `layer` for a
+convolution and not for the decoder without the engine knowing the difference.
 
 ---
 
-## 3. How to run it
+## 3. The two chains
 
-### The whole thing
+Both are driven by the same engine over the same step modules.
 
-```
-python -m src.main
-```
-
-### One step at a time
-
-Every step is its own command. The layer steps take their layer number from a
-constant at the top of the file, so running layer 3 means editing `LAYER = 3`
-first.
+**Inference** - `models/pipeline.json`, 15 steps:
 
 ```
-python -m src.image_process.main.conv_filter      # LAYER at top of file
+image.jpg -> input.npy
+  conv1 -> relu1 -> pool1        (16, 64, 64)
+  conv2 -> relu2 -> pool2        (32, 32, 32)
+  conv3 -> relu3 -> pool3        (64, 16, 16)
+  conv4 -> relu4 -> pool4        (128, 8, 8)
+  head                           (5, 8, 8)
+  decode                         boxes.txt
+  draw                           boxes.jpg
+```
+
+**Training** - the same list stopped at `head`, then the scoring step:
+
+```
+  ... as above, up to head ...
+  loss                           target.npy, and a number
+```
+
+Training reuses `models/pipeline.json` rather than copying it.
+`models/training.json` holds only the settings for a run: how many epochs, how
+many samples, the learning rate, where to stop, and where the log goes.
+
+---
+
+## 4. How to run it
+
+```
+python -m src.main                 inference on one image, ending in boxes.jpg
+python -m src.main train           the epoch loop, ending in a log row
+python -m models.weights           rebuild models/weights.npz from seed 0
+```
+
+One step at a time, each from the repository root:
+
+```
+python -m src.image_process.main.conv_filter        LAYER at top of the file
 python -m src.image_process.main.activate
 python -m src.image_process.main.pooling
-python -m src.image_process.main.head             # no layer number
+python -m src.image_process.main.head
 python -m src.detect.decode
+python -m src.detect.draw_boxes  <image.jpg>
+python -m src.detect.loss        <label.txt>
 ```
 
-Every command must be run from the repository root, and `PYTHONPATH` must point
-there. `.vscode/settings.json` already sets it for the integrated terminal, so
-the Run button works with no extra setup.
-
-### Rebuilding the weights
-
-```
-python -m models.weights
-```
-
-That discards everything training has learned and writes a fresh
-`models/weights.npz` from seed 0. It is the only command that creates that file.
+`.vscode/settings.json` puts the repository root on `PYTHONPATH` for the
+integrated terminal, so the Run button works with no extra setup.
 
 ---
 
-## 4. How a step knows which layer it is on
+## 5. How a step is told what to do
 
-`conv_filter.py`, `activate.py` and `pooling.py` each carry one constant:
+Three ways, in order of how firmly they bind.
 
-```python
-LAYER = 1
+**A constant at the top of the file.** `LAYER = 1` in the three layer steps. It
+supplies the defaults below and nothing more, so a bare command-line run needs
+no arguments.
+
+**A line in the step list.** Every key on that line is the name of an argument
+that step's `main()` accepts:
+
+```json
+{"step": "conv", "layer": 2,
+ "input_file": "src/progress/pool1.npy",
+ "output_file": "src/progress/conv2.npy",
+ "kernel_key": "conv2_kernel", "bias_key": "conv2_bias"}
 ```
 
-Everything else follows from it - which weights to pull out of the archive, and
-which files to read and write:
+Changing a pooling window to 4x4 is adding `"pool_size": 4, "stride": 4` to one
+line. No Python is touched.
 
-| `LAYER` | reads | weights used | writes |
-|---|---|---|---|
-| 1 | `input.npy` | `conv1_kernel`, `conv1_bias` | `conv1.npy` |
-| 2 | `pool1.npy` | `conv2_kernel`, `conv2_bias` | `conv2.npy` |
-| 3 | `pool2.npy` | `conv3_kernel`, `conv3_bias` | `conv3.npy` |
-| 4 | `pool3.npy` | `conv4_kernel`, `conv4_bias` | `conv4.npy` |
+**A value only known while running.** `src/main.py` hands the engine which photo
+and which label are being worked on. A step that accepts `image_file` or
+`label_file` gets it; the rest never see it. That is how the drawing step gets
+a picture without knowing the dataset exists, and how the inference chain never
+touches a label.
 
-`main.py` passes the number as an argument instead - `conv_filter.main(2)` - so
-it never edits any file to drive the whole chain.
-
-`head.py` has no such constant. It asks the archive how many convolution blocks
-exist and reads the pooling output of the last one, so adding a fifth block to
-the network needs no edit there.
+A key written in the step list wins over a runtime value of the same name.
 
 ---
 
-## 5. Why every intermediate file is `.npy` and never `.jpg`
+## 6. Why intermediate files are `.npy` and never `.jpg`
 
-This was measured, not assumed. An earlier version of the pipeline passed each
-stage through a `.jpg`, and the activation step was found to change **exactly 0
-pixels**. A `.jpg` holds whole numbers 0-255 only, so the `np.clip(0, 255)`
-needed to save one had already removed every negative value before ReLU ever saw
-it.
+Measured, not assumed. An earlier version passed each stage through a `.jpg`,
+and the activation step was found to change **exactly 0 values**: the
+`np.clip(0, 255)` needed to save one had already removed every negative number
+before ReLU saw it. With `.npy` the same step now erases **141 292 of 262 144
+values, 53.9 %**.
 
-With `.npy` the same step now erases **141 292 of 262 144 values, 53.9 %**.
-
-| | `.jpg` | `.npy` |
-|---|---|---|
-| Numbers it can hold | integers 0-255 | any `float32` |
-| Negative values | destroyed | kept |
-| Round trip | lossy | **bit for bit identical** |
-
-The same reasoning makes the weight archive a `.npz`: a `.npy` holds exactly one
-array, and a weight set is ten arrays of different shapes.
+The weight archive is a `.npz` for the same family of reasons: a `.npy` holds
+exactly one array, and a weight set is ten arrays of different shapes.
 
 ---
 
-## 6. File formats
+## 7. What the archive holds
 
-### `models/weights.npz`
-
-Ten learnable arrays plus seven architecture numbers under an `arch_` prefix.
+Ten learnable arrays, 98 085 numbers, plus eight architecture entries under an
+`arch_` prefix:
 
 ```
-conv1_kernel (16, 3, 3, 3)     conv1_bias (16,)
-conv2_kernel (32, 16, 3, 3)    conv2_bias (32,)
-conv3_kernel (64, 32, 3, 3)    conv3_bias (64,)
-conv4_kernel (128, 64, 3, 3)   conv4_bias (128,)
-head_kernel  (5, 128, 1, 1)    head_bias  (5,)
+conv1_kernel (16, 3, 3, 3)     ...     head_kernel (5, 128, 1, 1)
 
-arch_INPUT_SIZE = 128      arch_GRID_SIZE = 8
-arch_INPUT_CHANNELS = 3    arch_VALUES_PER_CELL = 5
-arch_KERNEL_SIZE = 3       arch_HEAD_KERNEL_SIZE = 1
+arch_INPUT_SIZE = 128       arch_GRID_SIZE = 8
+arch_KERNEL_SIZE = 3        arch_VALUES_PER_CELL = 5
+arch_INPUT_CHANNELS = 3     arch_HEAD_KERNEL_SIZE = 1
 arch_CONV_CHANNELS = [16, 32, 64, 128]
+arch_VALUE_NAMES = [objectness, tx, ty, tw, th]
 ```
 
-Total 98 085 learnable numbers, 396 848 bytes on disk.
+`load_weights()` filters the prefix out, so a training loop walking the returned
+dict never tries to nudge the number 128 as though it were a weight.
 
-The prefix matters: `load_weights()` filters those seven out, so a training loop
-walking the returned dict never tries to nudge the number 128 as though it were
-a weight. `load_architecture()` returns them instead.
-
-The architecture numbers live there because a `.npz` of kernels alone cannot say
-what image size the network was built for. `INPUT_SIZE` is not derivable from any
-kernel: a convolution runs on an image of any size.
-
-### `src/progress/boxes.txt`
-
-The same five columns as `data/labels/train/*.txt`, so one reader handles both a
-prediction and a ground truth label.
-
-```
-class_id  centre_x  centre_y  width  height
-0         0.2558    0.6028    0.2506  0.5645
-```
-
-The four coordinates are fractions of the image, not pixels, and the centre is
-the middle of the box rather than a corner.
+Those entries are there because a pile of kernels cannot say what image size the
+network was built for: a convolution runs on an image of any size. They are also
+what lets a step read the meaning of each output row instead of numbering the
+rows itself.
 
 ---
 
-## 7. Known gaps and debts
+## 8. The loss
 
-### The pipeline is not trained
+Objectness is a yes-or-no question, so it uses binary cross entropy. The four box
+numbers are quantities, so they use squared error. Both are measured **after the
+sigmoid**, in the same 0..1 units the label is already written in, so no label
+passes through a logit and no infinity can appear.
 
-Every number in `weights.npz` is still the random noise seed 0 produced. The
-decoder currently reports **62 of 64 cells** as holding a person, and the offsets
-it produces are all near zero, so every box sits at the left edge of its own
-cell. That is what an untrained network looks like; it is not a defect in any
-step above.
+Empty cells outnumber occupied ones about 60 to 1, so their objectness error is
+scaled by 0.5 and the box error of an occupied cell is scaled by 5. Without that
+the network learns the one trick that scores well on 63 cells out of 64: claim
+there is never anybody.
 
-### Steps not yet converted
+YOLO26 uses binary cross entropy too, paired with CIoU for the box and a
+task-aligned assigner, read from `ultralytics/utils/loss.py`. CIoU is not used
+here because its derivative has to be written by hand for the backward pass and
+runs to dozens of lines; binary cross entropy paired with a sigmoid collapses to
+`predicted - target`, which is one.
 
-| File | State | What is missing |
-|---|---|---|
-| `src/detect/data_loader.py` | still imports `models.weights` | it reads `INPUT_SIZE` from the module rather than from the archive, and has no `main()` writing `input.npy`; `src/main.py` does that for it |
-| `src/detect/draw_boxes.py` | still imports `data_loader` | it has no `main()` reading `boxes.txt` |
-| `src/detect/forward.py` | superseded | it chains four steps together, which is now `src/main.py`'s job |
+---
 
-### Architecture debts, measured
-
-| Debt | Consequence |
-|---|---|
-| Resize ignores aspect ratio | a 1024 x 683 photo is stretched 1.5x vertically before the network sees it |
-| One grid, one box per cell | at most 64 people per image; the dataset contains one image with 81 |
-| A cell sees 46 x 46 px | a person 67 px wide does not fit inside one cell's view |
-| No batch normalization | the signal spread grows about 1.3x per block, 0.61 at the input to 2.06 at the head |
-| Disk between every step | a full pass takes 4.93 s against 2.58 s in memory, 47 % slower |
-
-### What is still to build
+## 9. What is not built
 
 | # | Step | State |
 |---|---|---|
-| 6 | Loss - one number measuring how wrong a prediction is | not started |
-| 7 | Backpropagation - a gradient for each of 98 085 weights | not started |
-| 8 | Training loop | not started |
-| 9 | Inference, including NMS to merge duplicate boxes | not started |
+| 7 | Backward pass, and `src/backprop.py` to drive it | not started |
+| 8 | Weight update. `learning_rate` sits in `models/training.json` unused | not started |
+| 9 | Precision. The log column exists and prints `-` | not started |
 
-Step 7 is the largest. It is also the reason `head.npy`, `pool*.npy` and
-`relu*.npy` are all kept on disk: computing a gradient for a layer needs the
-input that layer saw, and those files are exactly that record.
+Nothing updates a weight yet, so every epoch reports the same loss. That is the
+expected reading, and a second epoch differing from the first would mean
+something is wrong.
+
+Known debts, all measured: the resize ignores aspect ratio and stretches a
+1024x683 photo 1.5x vertically; one grid with one box per cell caps an image at
+64 people while the dataset holds one with 81; a cell sees 46x46 pixels while a
+typical person is 67 wide; there is no batch normalization, and the signal
+spread grows about 1.3x per block.
 
 ---
 
-## 8. Where every number in this document came from
+## 10. Where the numbers came from
 
-Nothing here is estimated. Shapes and byte counts were read off the files after
-a run; the timings are from `time python -m src.main` and from timing the same
-chain in memory; the 141 292 erased values and the 62 of 64 cells are printed by
-`activate.py` and `decode.py` themselves. The `.npz` round trip was checked with
-`np.array_equal` across all ten arrays, and `conv2d` and `max_pool2d` were
-checked against `torch.nn.functional`, agreeing to `9.5e-07` and exactly. Those
-checks are written up in `docs/normalization_report.md`.
+Nothing here is estimated. Shapes, line counts and byte counts were read off the
+files; timings are from running the modes; the 141 292 erased values and the
+62 of 64 cells are printed by the steps themselves. The `.npz` round trip was
+checked with `np.array_equal` across all ten arrays, and `conv2d` and
+`max_pool2d` were checked against `torch.nn.functional`, agreeing to `9.5e-07`
+and exactly. Those checks are written up in `docs/normalization_report.md`.

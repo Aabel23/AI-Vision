@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/image_process/main/pooling.py
 #  MODULE   : image_process / main
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Shrink every feature map by keeping only the strongest value in each

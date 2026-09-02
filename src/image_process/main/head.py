@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/image_process/main/head.py
 #  MODULE   : image_process / main
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Turn the last pile of feature maps into the grid of predictions.

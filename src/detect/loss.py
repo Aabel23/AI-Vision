@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/loss.py
 #  MODULE   : detect
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Measure how wrong one prediction grid is, as a single number.

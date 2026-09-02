@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/image_process/main/activate.py
 #  MODULE   : image_process / main
-#  STATUS   : IN DEVELOPMENT
-#  LOCKED ON: (not locked)
+#  STATUS   : 🔒 LEGACY — LOCKED
+#  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Delete every negative number one convolution layer produced, reading
