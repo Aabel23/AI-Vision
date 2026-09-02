@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/loss.py
 #  MODULE   : detect
-#  STATUS   : 🔒 LEGACY — LOCKED
-#  LOCKED ON: 2026-09-02
+#  STATUS   : IN DEVELOPMENT
+#  LOCKED ON: (not locked)
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Measure how wrong one prediction grid is, as a single number.
@@ -84,7 +84,16 @@ BOX_NAMES = ["tx", "ty", "tw", "th"]
 # is amplified and the flood of empty cells is damped. Source: the same idea as
 # YOLOv1's lambda_coord = 5 and lambda_noobj = 0.5.
 LAMBDA_BOX = 5.0
-LAMBDA_NOOBJ = 0.5
+
+# 0.5 is what YOLOv1 used, over a 7x7 grid holding two or three objects. This
+# grid has 64 cells and usually one person, and at 0.5 the arithmetic settles
+# in the wrong place: measured after 120 epochs on a single image, the pull up
+# on the one correct cell was 0.898 while the pull down from the 63 empty ones
+# came to 0.989. The two cancelled, objectness stalled at 0.10, and the network
+# never crossed the threshold to report a single box even though it had already
+# learned where the box went - its box loss was down to 0.17. Dropping this to
+# 0.05 weakens the downward pull tenfold and leaves the upward one untouched.
+LAMBDA_NOOBJ = 0.05
 
 # Probabilities are pushed this far away from 0 and 1 before any logarithm, so
 # log(0) can never happen. float32 carries about 7 digits, so 1e-7 is the

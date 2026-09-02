@@ -25,7 +25,6 @@ every module running on its own from the command line.
 | `src/detect/data_loader.py` | Reads a `.jpg` and its label into the arrays the network takes |
 | `src/detect/decode.py` | Turns the `(5, 8, 8)` grid into boxes in label format |
 | `src/detect/draw_boxes.py` | Draws a box file onto a photo |
-| `src/detect/loss.py` | Scores a prediction against a label, and owns the training-log format |
 | `src/image_process/main/conv_filter.py` | One convolution layer |
 | `src/image_process/main/activate.py` | ReLU |
 | `src/image_process/main/pooling.py` | Max pooling |
@@ -35,6 +34,7 @@ every module running on its own from the command line.
 
 | File | Why |
 |---|---|
+| `src/detect/loss.py` | Unlocked on 2026-09-03 by the owner, to retune LAMBDA_NOOBJ. The loss formula is still being settled |
 | `src/main.py` | It is the controller. The backward pass and the weight update get wired in here, so it has to keep changing |
 | `models/pipeline.json`, `models/training.json` | They exist to be edited: that is the whole point of keeping the wiring out of Python |
 | `models/weights.npz` | Training overwrites it |

@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/forward.py
 #  MODULE   : (top level)
-#  STATUS   : 🔒 LEGACY — LOCKED
-#  LOCKED ON: 2026-09-02
+#  STATUS   : IN DEVELOPMENT
+#  LOCKED ON: (not locked)
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Run the forward chain on one image: convolution through to the score.

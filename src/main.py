@@ -57,6 +57,8 @@
 import contextlib
 import io
 import json
+import os
+import random
 import sys
 import time
 
@@ -64,6 +66,7 @@ from src import forward
 from src.backprob import backprop
 from src.backprob import update
 from src.detect import data_loader
+from src.detect import evaluate
 from src.detect import loss
 
 TRAINING_FILE = "models/training.json"
@@ -90,53 +93,157 @@ def run_one_sample(sample, config):
     return parts["total"]
 
 
-def train(training_file=TRAINING_FILE):
-    config = load_training(training_file)
-    samples = data_loader.list_samples(config["split"])
-    samples = samples[:config["samples_per_epoch"]]
+def measure_precision(samples, config):
+    hits = 0
+    predicted = 0
+    actual = 0
 
-    print(f"training on {len(samples)} samples, {config['epochs']} epochs")
-    print(f"  learning rate {config['learning_rate']} ")
+    for sample in samples:
+        with contextlib.redirect_stdout(io.StringIO()):
+            forward.run_pipeline(image_path=sample["image_path"],
+                                 label_path=sample["label_path"],
+                                 pipeline_file=config["forward_pipeline"])
+            counts = evaluate.main(label_file=sample["label_path"])
+
+        hits += counts["hits"]
+        predicted += counts["predicted"]
+        actual += counts["actual"]
+
+    precision = hits / predicted if predicted else 0.0
+    recall = hits / actual if actual else 0.0
+
+    return {"hits": hits, "predicted": predicted, "actual": actual,
+            "precision": precision, "recall": recall}
+
+
+def train_by_sample(samples, config):
+    print(f"one picture at a time, moving on at precision"
+          f" {config['target_precision']}"
+          f" or after {config['max_attempts_per_sample']} tries")
     print()
 
-    epoch_losses = []
+    mastered = 0
 
-    for epoch in range(1, config["epochs"] + 1):
+    for index, sample in enumerate(samples, 1):
         started = time.time()
-        totals = [run_one_sample(sample, config) for sample in samples]
+        name = os.path.basename(sample["image_path"])
+        total = 0.0
+        scores = {"precision": 0.0, "predicted": 0}
+        tries = 0
+
+        while tries < config["max_attempts_per_sample"]:
+            tries += 1
+            total = run_one_sample(sample, config)
+            scores = measure_precision([sample], config)
+
+            if scores["precision"] >= config["target_precision"]:
+                break
+
+        elapsed = time.time() - started
+        reached = scores["precision"] >= config["target_precision"]
+        mastered += 1 if reached else 0
+
+        loss.append_log_row(config["log_file"], index, total,
+                            scores["precision"], elapsed)
+
+        print(f"{index:5d}/{len(samples)}  {name[:20]:22s}"
+              f" tries {tries:3d}  loss {total:8.4f}"
+              f"  precision {scores['precision']:.4f}"
+              f"  boxes {scores['predicted']:3d}"
+              f"  {'OK' if reached else '--'}"
+              f"  {elapsed:.0f}s", flush=True)
+
+    print()
+    print(f"{mastered} of {len(samples)} pictures reached the target")
+
+    return mastered
+
+
+def train(sample_count=None, training_file=TRAINING_FILE):
+    config = load_training(training_file)
+    samples = data_loader.list_samples(config["split"])
+
+    if sample_count is None:
+        sample_count = config["samples_per_epoch"]
+
+    if sample_count is not None:
+        samples = samples[:sample_count]
+
+    eval_samples = samples[:config["eval_samples"]]
+    shuffler = random.Random(0)
+
+    if config.get("advance_on_precision"):
+        print(f"training on {len(samples)} samples")
+        print(f"  learning rate {config['learning_rate']}")
+        return train_by_sample(samples, config)
+
+    limit = config["max_epochs"]
+
+    print(f"training on {len(samples)} samples")
+    print(f"  learning rate {config['learning_rate']}")
+    print(f"  stopping at precision {config['target_precision']}"
+          + (f" or {limit} epochs" if limit else ", no epoch limit"))
+    print()
+
+    history = []
+    epoch = 0
+
+    while limit is None or epoch < limit:
+        epoch += 1
+        started = time.time()
+        order = list(samples)
+
+        if config["shuffle"]:
+            shuffler.shuffle(order)
+
+        totals = [run_one_sample(sample, config) for sample in order]
         elapsed = time.time() - started
 
         average = sum(totals) / len(totals)
-        epoch_losses.append(average)
+        scores = measure_precision(eval_samples, config)
+        history.append(scores["precision"])
 
-        loss.append_log_row(config["log_file"], epoch, average, None, elapsed)
+        loss.append_log_row(config["log_file"], epoch, average,
+                            scores["precision"], elapsed)
 
-        print(f"epoch {epoch}  loss {average:.4f}"
-              f"  {elapsed:.2f}s  ({elapsed / len(samples):.2f}s per sample)")
+        print(f"epoch {epoch:3d}  loss {average:9.4f}"
+              f"  precision {scores['precision']:.4f}"
+              f"  recall {scores['recall']:.4f}"
+              f"  boxes {scores['predicted']:4d}"
+              f"  {elapsed:.0f}s")
+
+        if scores["precision"] >= config["target_precision"]:
+            print()
+            print(f"reached target precision {config['target_precision']}"
+                  f" at epoch {epoch}")
+            break
 
     print()
     print(f"wrote {config['log_file']}")
 
-    return epoch_losses
+    return history
 
 
-# What each mode name leads to. Adding a mode is one line here plus whatever
-# module carries it.
-MODES = {
-    "detect": forward.run_pipeline,
-    "train": train,
-}
-
-DEFAULT_MODE = "detect"
+USAGE = """usage:
+  python -m src.main                 detect on one image, ending in boxes.jpg
+  python -m src.main --train         train on the whole split, until the target
+  python -m src.main --train 20      train on the first 20 images
+"""
 
 
 if __name__ == "__main__":
-    # Run from the repository root with:
-    #     python -m src.main [detect|train]
-    mode = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_MODE
+    # Run from the repository root.
+    arguments = sys.argv[1:]
 
-    if mode not in MODES:
-        print(f"unknown mode: {mode}")
-        print(f"choose one of: {', '.join(sorted(MODES))}")
+    if not arguments:
+        forward.run_pipeline()
+
+    elif arguments[0] in ("--train", "train"):
+        count = int(arguments[1]) if len(arguments) > 1 else None
+        train(sample_count=count)
+
+    elif arguments[0] in ("--detect", "detect"):
+        forward.run_pipeline()
+
     else:
-        MODES[mode]()
+        print(USAGE)

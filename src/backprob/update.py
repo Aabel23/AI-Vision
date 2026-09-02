@@ -38,6 +38,7 @@
 #
 #  CONTENTS
 #      - gradient_path()  : weight name -> where its gradient was written
+#      - load_gradient()  : read one, retrying if it is caught mid-write
 #      - apply_gradients(): weights and gradients -> weights, moved
 #      - main()           : read, step, save
 #
@@ -54,6 +55,7 @@
 # =============================================================================
 
 import os
+import time
 
 import numpy as np
 
@@ -65,6 +67,13 @@ GRID_SIZE_KEY = "arch_GRID_SIZE"
 # How far to move, per unit of gradient. Small because a gradient says which
 # way is downhill, not how far the hill goes.
 LEARNING_RATE = 0.001
+
+# A gradient file is written and read back moments later, thousands of times a
+# run. On Windows that occasionally catches a file mid-write and numpy raises
+# EOFError, which killed a 120-epoch run at epoch 11. Waiting and asking again
+# clears it; failing after this many tries means something real is wrong.
+LOAD_ATTEMPTS = 4
+LOAD_PAUSE = 0.05
 
 
 def gradient_path(name, progress_folder=PROGRESS_FOLDER):
@@ -84,6 +93,43 @@ def gradient_path(name, progress_folder=PROGRESS_FOLDER):
         -> "src/progress/grad_conv2_kernel.npy"
     """
     return f"{progress_folder}/grad_{name}.npy"
+
+
+def load_gradient(path, attempts=LOAD_ATTEMPTS, pause=LOAD_PAUSE):
+    """
+    WHAT IT DOES
+        Read one gradient file, waiting and retrying if it is caught mid-write.
+
+    PARAMETERS
+        path (str)    : the .npy to read.
+        attempts (int): how many times to try before giving up.
+        pause (float) : seconds to wait between tries.
+
+    RETURNS
+        np.ndarray: the gradient.
+
+    RAISES
+        EOFError: the file was still unreadable after every attempt, which
+                  means it is truly damaged rather than merely being written.
+
+    EXAMPLE
+        load_gradient("src/progress/grad_head_bias.npy").shape
+        -> (5,)
+
+    NOTES
+        Retrying is not a fix for a corrupt file. It is a fix for a race, and
+        the difference shows in whether the second attempt succeeds.
+    """
+    last_error = None
+
+    for attempt in range(attempts):
+        try:
+            return np.load(path)
+        except (EOFError, ValueError, OSError) as error:
+            last_error = error
+            time.sleep(pause)
+
+    raise EOFError(f"{path} unreadable after {attempts} tries: {last_error}")
 
 
 def apply_gradients(weights, gradients, learning_rate, divide_by):
@@ -165,7 +211,7 @@ def main(learning_rate=LEARNING_RATE, weights_file=WEIGHTS_FILE,
     for name in weights:
         path = gradient_path(name, progress_folder)
         if os.path.exists(path):
-            gradients[name] = np.load(path)
+            gradients[name] = load_gradient(path)
 
     moved = apply_gradients(weights, gradients, learning_rate, divide_by)
 

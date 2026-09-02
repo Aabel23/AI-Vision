@@ -79,7 +79,7 @@ BOX_NAMES = ["tx", "ty", "tw", "th"]
 # gradient computed with different weights than the loss it claims to
 # differentiate is wrong, and silently so.
 LAMBDA_BOX = 5.0
-LAMBDA_NOOBJ = 0.5
+LAMBDA_NOOBJ = 0.05
 
 
 def sigmoid(x):
