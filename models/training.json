@@ -18,10 +18,11 @@
     "overrides it."
   ],
   "max_epochs": null,
-  "samples_per_epoch": null,
+  "samples_per_epoch": 200,
   "shuffle": true,
   "advance_on_precision": false,
   "max_attempts_per_sample": 40,
+  "progress_every": 10,
   "learning_rate": 0.001,
   "target_precision": 0.5,
   "eval_samples": 20,

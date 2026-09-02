@@ -196,7 +196,20 @@ def train(sample_count=None, training_file=TRAINING_FILE):
         if config["shuffle"]:
             shuffler.shuffle(order)
 
-        totals = [run_one_sample(sample, config) for sample in order]
+        totals = []
+        every = config.get("progress_every", 0)
+
+        for position, sample in enumerate(order, 1):
+            totals.append(run_one_sample(sample, config))
+
+            if every and position % every == 0:
+                spent = time.time() - started
+                left = spent / position * (len(order) - position)
+                print(f"  epoch {epoch:3d}  {position:4d}/{len(order)}"
+                      f"  loss {sum(totals) / len(totals):8.4f}"
+                      f"  {spent / 60:.0f}m spent, {left / 60:.0f}m left",
+                      flush=True)
+
         elapsed = time.time() - started
 
         average = sum(totals) / len(totals)
