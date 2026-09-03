@@ -36,5 +36,6 @@
     "input_file": "src/progress/head.npy",
     "target_file": "src/progress/target.npy"
   },
-  "log_file": "src/progress/log.txt"
+  "log_file": "src/progress/log.txt",
+  "preview_file": "src/progress/output.jpg"
 }

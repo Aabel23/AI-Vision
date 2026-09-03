@@ -62,12 +62,15 @@ import random
 import sys
 import time
 
+from PIL import Image
+
 import models.weights as weight_store
 from src import forward
 from src.backprob import backprop
 from src.backprob import update
 from src.detect import data_loader
 from src.detect import decode
+from src.detect import draw_boxes
 from src.detect import evaluate
 from src.detect import loss
 
@@ -96,6 +99,18 @@ def run_one_sample(sample, config, weights, value_names, divide_by):
     counts = evaluate.evaluate(predicted, truth)
 
     return parts["total"], counts
+
+
+def save_preview(sample, config, weights, value_names):
+    stages, _, _ = forward.run_in_memory(sample["image_path"],
+                                         sample["label_path"], weights)
+    boxes = decode.decode_grid(stages["head"], value_names,
+                               config["eval_threshold"])
+
+    picture = Image.open(sample["image_path"]).convert("RGB")
+    draw_boxes.draw_boxes(picture, boxes).save(config["preview_file"])
+
+    return len(boxes)
 
 
 def train(sample_count=None, training_file=TRAINING_FILE):
@@ -159,6 +174,9 @@ def train(sample_count=None, training_file=TRAINING_FILE):
 
         elapsed = time.time() - started
         weight_store.save_weights(weights)
+        # Always the same picture, so the drawing can be watched changing
+        # from one epoch to the next rather than jumping between subjects.
+        drawn = save_preview(samples[0], config, weights, value_names)
 
         average = sum(totals) / len(totals)
         precision = hits / predicted_count if predicted_count else 0.0
@@ -167,7 +185,8 @@ def train(sample_count=None, training_file=TRAINING_FILE):
         print(f"epoch {epoch:3d}  loss {average:9.4f}"
               f"  precision {precision:.4f}  recall {recall:.4f}"
               f"  boxes {predicted_count:5d}"
-              f"  {elapsed:.0f}s  ({elapsed / len(order) * 1000:.0f} ms/picture)")
+              f"  {elapsed:.0f}s  ({elapsed / len(order) * 1000:.0f} ms/picture)"
+              f"  -> {config['preview_file']} ({drawn} boxes)")
 
         if precision >= config["target_precision"]:
             print()
