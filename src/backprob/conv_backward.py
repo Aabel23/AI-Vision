@@ -271,22 +271,27 @@ def conv_backward(grad_output, forward_input, kernel):
     grad_bias = np.zeros(channels_out, dtype=np.float32)
     grad_padded = np.zeros_like(padded, dtype=np.float32)
 
-    for filter_number in range(channels_out):
-        arriving = grad_output[filter_number]
-        grad_bias[filter_number] = np.sum(arriving)
+    # The bias collects the arriving gradient at every position it was added to.
+    grad_bias = grad_output.sum(axis=(1, 2)).astype(np.float32)
 
-        for ki in range(kernel_size):
-            for kj in range(kernel_size):
+    # One pass per position inside the window, nine of them for a 3x3 kernel,
+    # with every filter handled at once instead of one at a time.
+    for ki in range(kernel_size):
+        for kj in range(kernel_size):
 
-                # Every place this offset of the window ever landed.
-                window = padded[:, ki: ki + height, kj: kj + width]
+            # Every place this offset of the window ever landed.
+            window = padded[:, ki: ki + height, kj: kj + width]
 
-                grad_kernel[filter_number, :, ki, kj] = np.sum(
-                    window * arriving, axis=(1, 2))
+            # A weight's blame is the input it multiplied, summed over the
+            # positions it acted at. Contracting both spatial axes leaves one
+            # number per (filter, input channel) pair.
+            grad_kernel[:, :, ki, kj] = np.tensordot(
+                grad_output, window, axes=([1, 2], [1, 2]))
 
-                weights = kernel[filter_number, :, ki, kj]
-                grad_padded[:, ki: ki + height, kj: kj + width] += (
-                    arriving[None, :, :] * weights[:, None, None])
+            # An input's blame is the weight it went through, summed over the
+            # filters it fed.
+            grad_padded[:, ki: ki + height, kj: kj + width] += np.tensordot(
+                kernel[:, :, ki, kj], grad_output, axes=([0], [0]))
 
     grad_input = fold_padding(grad_padded, height, width, pad)
 

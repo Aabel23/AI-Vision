@@ -161,28 +161,40 @@ def pool_backward(grad_output, forward_input, pool_size=POOL_SIZE,
         raise ValueError(f"gradient has {grad_output.shape[0]} channels, "
                          f"forward input has {forward_input.shape[0]}")
 
+    if stride != pool_size:
+        raise ValueError("this pooling expects stride to equal pool_size")
+
     channels = grad_output.shape[0]
     out_height = grad_output.shape[1]
     out_width = grad_output.shape[2]
 
     grad_input = np.zeros_like(forward_input, dtype=np.float32)
 
-    for channel in range(channels):
-        for i in range(out_height):
-            for j in range(out_width):
+    # Lay the squares out so the two axes inside one square sit side by side,
+    # then flatten those two into a single axis of pool_size * pool_size. Every
+    # square becomes one row, and finding the winner is a single argmax over
+    # all of them instead of one call per square.
+    covered = forward_input[:, :out_height * stride, :out_width * stride]
+    squares = covered.reshape(channels, out_height, pool_size,
+                              out_width, pool_size)
+    squares = squares.transpose(0, 1, 3, 2, 4)
+    squares = squares.reshape(channels, out_height, out_width,
+                              pool_size * pool_size)
 
-                top = i * stride
-                left = j * stride
-                region = forward_input[channel,
-                                       top: top + pool_size,
-                                       left: left + pool_size]
+    winner = squares.argmax(axis=3)
 
-                # Where the winner sat inside the square.
-                flat_position = int(np.argmax(region))
-                win_row, win_col = divmod(flat_position, region.shape[1])
+    # Put the arriving gradient on the winner of each square, zero elsewhere.
+    routed = np.zeros_like(squares, dtype=np.float32)
+    np.put_along_axis(routed, winner[:, :, :, None],
+                      grad_output[:, :, :, None].astype(np.float32), axis=3)
 
-                grad_input[channel, top + win_row, left + win_col] += \
-                    grad_output[channel, i, j]
+    # Fold the square axis back into rows and columns.
+    routed = routed.reshape(channels, out_height, out_width,
+                            pool_size, pool_size)
+    routed = routed.transpose(0, 1, 3, 2, 4)
+    routed = routed.reshape(channels, out_height * stride, out_width * stride)
+
+    grad_input[:, :out_height * stride, :out_width * stride] = routed
 
     return grad_input
 
