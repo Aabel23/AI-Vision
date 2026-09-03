@@ -75,6 +75,11 @@ VALUE_NAMES_KEY = "arch_VALUE_NAMES"
 OBJECTNESS_NAME = "objectness"
 BOX_NAMES = ["tx", "ty", "tw", "th"]
 
+# Must match SIZE_NAMES and BOX_SCALE in src/detect/loss.py. A size is read off
+# a doubled sigmoid, so both the value and its slope carry that factor.
+SIZE_NAMES = ["tw", "th"]
+BOX_SCALE = 2.0
+
 # These must equal LAMBDA_BOX and LAMBDA_NOOBJ in src/detect/loss.py. A
 # gradient computed with different weights than the loss it claims to
 # differentiate is wrong, and silently so.
@@ -161,9 +166,16 @@ def loss_gradient(prediction, target, value_names):
     gradient[objectness_index] = weight * (squashed[objectness_index]
                                            - target[objectness_index])
 
+    size_indices = [value_names.index(name) for name in SIZE_NAMES]
+
     for index in box_indices:
-        difference = squashed[index] - target[index]
-        slope = squashed[index] * (1.0 - squashed[index])
+        scale = BOX_SCALE if index in size_indices else 1.0
+
+        # value = scale * sigmoid(raw), so d value / d raw = scale * p(1 - p).
+        value = scale * squashed[index]
+        difference = value - target[index]
+        slope = scale * squashed[index] * (1.0 - squashed[index])
+
         gradient[index] = LAMBDA_BOX * 2.0 * difference * slope * responsible
 
     return gradient

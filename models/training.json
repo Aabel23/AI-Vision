@@ -26,7 +26,7 @@
   "learning_rate": 0.001,
   "target_precision": 0.5,
   "eval_samples": 20,
-  "eval_threshold": 0.5,
+  "eval_threshold": 0.6,
   "forward_pipeline": "models/pipeline.json",
   "forward_until": "head",
   "backward_chain": "models/backward.json",

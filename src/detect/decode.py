@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/decode.py
 #  MODULE   : detect
-#  STATUS   : 🔒 LEGACY — LOCKED
-#  LOCKED ON: 2026-09-02
+#  STATUS   : IN DEVELOPMENT
+#  LOCKED ON: (not locked)
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Turn the prediction grid into a list of boxes written in label format.
@@ -80,6 +80,14 @@ TH_NAME = "th"
 # A cell is only reported as holding a person when its score beats this. 0.5 is
 # where sigmoid crosses over, so it means "more likely than not".
 SCORE_THRESHOLD = 0.5
+
+# What a width or height of 1.0 means after the sigmoid. Plain sigmoid can only
+# reach 1.0 by saturating, where its slope p(1-p) collapses: a person filling
+# 0.91 of the frame needs the sigmoid at 0.91, where the slope is 0.082 against
+# 0.248 in the middle. Doubling the range puts that same target at 0.457, in
+# the part of the curve that still moves. Must match loss.py and
+# loss_backward.py; they are what the network is trained against.
+BOX_SCALE = 2.0
 
 # The dataset holds exactly one class, and its id is 0 in every label file.
 CLASS_ID = 0
@@ -222,8 +230,8 @@ def decode_grid(grid, value_names, score_threshold=SCORE_THRESHOLD):
             boxes.append({
                 "cx": float((col + offset_x) / grid_size),
                 "cy": float((row + offset_y) / grid_size),
-                "w": float(sigmoid(grid[tw_index, row, col])),   # formula (B)
-                "h": float(sigmoid(grid[th_index, row, col])),   # formula (B)
+                "w": float(BOX_SCALE * sigmoid(grid[tw_index, row, col])),
+                "h": float(BOX_SCALE * sigmoid(grid[th_index, row, col])),
                 "score": float(score),
                 "row": row,
                 "col": col,

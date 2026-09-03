@@ -80,6 +80,14 @@ VALUE_NAMES_KEY = "arch_VALUE_NAMES"
 OBJECTNESS_NAME = "objectness"
 BOX_NAMES = ["tx", "ty", "tw", "th"]
 
+# Which of those four are a size rather than a position inside the cell, and
+# what a sigmoid of 1.0 means for them. A position must stay inside its cell so
+# it keeps the plain 0..1 range; a size has no such limit, and holding it to
+# 0..1 forces the sigmoid into the flat part of its curve for anyone filling
+# the frame. Must match decode.py and loss_backward.py.
+SIZE_NAMES = ["tw", "th"]
+BOX_SCALE = 2.0
+
 # How much each part counts. A cell holding a person is rare, so its box error
 # is amplified and the flood of empty cells is damped. Source: the same idea as
 # YOLOv1's lambda_coord = 5 and lambda_noobj = 0.5.
@@ -282,8 +290,16 @@ def compute_loss(prediction, target, responsible, value_names):
     objectness_index = value_names.index(OBJECTNESS_NAME)
     box_indices = [value_names.index(name) for name in BOX_NAMES]
 
+    size_indices = [value_names.index(name) for name in SIZE_NAMES]
+
     predicted = sigmoid(prediction)
     safe = np.clip(predicted, PROBABILITY_FLOOR, 1.0 - PROBABILITY_FLOOR)
+
+    # A size is read off a doubled sigmoid; a position and the objectness are
+    # not. Scaling here rather than in the network keeps the raw grid one plain
+    # set of numbers.
+    predicted = predicted.copy()
+    predicted[size_indices] *= BOX_SCALE
 
     objectness_target = target[objectness_index]
     objectness_predicted = safe[objectness_index]
