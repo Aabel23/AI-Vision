@@ -309,47 +309,44 @@ def compute_loss(prediction, target, responsible, value_names):
     }
 
 
-def append_log_row(text_path, epoch, total_loss, precision, run_time):
+def append_log_row(text_path, epoch, image_name, total_loss, precision,
+                   run_time):
     """
     WHAT IT DOES
-        Add one line to the training log, creating the file with a header the
-        first time.
+        Add one line to the log, creating the file with a header the first time.
 
     PARAMETERS
-        text_path (str)     : the log to append to.
-        epoch (int)         : which pass over the data this row belongs to.
-        total_loss (float)  : the score this row reports.
-        precision (float)   : how many predicted boxes were right. None when
-                              nothing has measured it, which is the case until
-                              an evaluation step exists.
-        run_time (float)    : seconds the work behind this row took. None when
-                              the caller did not time it.
+        text_path (str)   : the log to append to.
+        epoch (int)       : which pass over the data this picture belonged to.
+        image_name (str)  : which picture this row is about.
+        total_loss (float): its score.
+        precision (float) : how much of what the network claimed was right on
+                            this picture. None when nothing measured it.
+        run_time (float)  : seconds this picture took.
 
     RETURNS
         None. The file is appended to as a side effect.
 
     EXAMPLE
-        append_log_row("src/progress/training.txt", 1, 66.8957, None, 4.93)
-        adds: epoch: 1 | loss: 66.8957 | precision: - | run time: 4.93s
+        append_log_row("src/progress/log.txt", 1, "abc.jpg", 5.58, 0.25, 0.10)
+        adds: 1 | abc.jpg | 5.5850 | 0.2500 | 0.10s
 
     NOTES
-        Appending rather than overwriting is the point: the file is a record of
-        how the run went, and a row that vanished would take the evidence with
-        it.
+        One row per picture, not per epoch. A per-epoch average hides which
+        pictures the network is failing on, and those are the interesting ones.
     """
     if not os.path.exists(text_path):
         with open(text_path, "w") as log:
-            log.write("training log\n")
-            log.write("epoch | loss | precision | run time\n")
-            log.write("-" * 52 + "\n")
+            log.write("epoch | image | loss | precision | time\n")
+            log.write("-" * 66 + "\n")
 
     precision_text = "-" if precision is None else f"{precision:.4f}"
     run_time_text = "-" if run_time is None else f"{run_time:.2f}s"
 
     with open(text_path, "a") as log:
-        log.write(f"epoch: {epoch} | loss: {total_loss:.4f}"
-                  f" | precision: {precision_text}"
-                  f" | run time: {run_time_text}\n")
+        log.write(f"{epoch} | {image_name} | {total_loss:.4f}"
+                  f" | {precision_text} | {run_time_text}\n")
+
 
 
 def main(input_file=None, label_file=None, output_file=None, target_file=None,

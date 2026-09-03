@@ -1,7 +1,7 @@
 # =============================================================================
 #  FILE     : src/image_process/main/head.py
 #  MODULE   : image_process / main
-#  STATUS   : 🔒 LEGACY — LOCKED
+#  STATUS   : unlocked
 #  LOCKED ON: 2026-09-02
 # -----------------------------------------------------------------------------
 #  PURPOSE

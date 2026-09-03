@@ -17,12 +17,12 @@
     "samples_per_epoch null means the whole split; the number after --train",
     "overrides it."
   ],
-  "max_epochs": null,
+  "max_epochs": 2,
   "samples_per_epoch": 200,
   "shuffle": true,
   "advance_on_precision": false,
   "max_attempts_per_sample": 40,
-  "progress_every": 10,
+  "progress_every": 5,
   "learning_rate": 0.001,
   "target_precision": 0.5,
   "eval_samples": 20,
@@ -36,5 +36,5 @@
     "input_file": "src/progress/head.npy",
     "target_file": "src/progress/target.npy"
   },
-  "log_file": "src/progress/training.txt"
+  "log_file": "src/progress/log.txt"
 }

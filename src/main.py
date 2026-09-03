@@ -62,10 +62,12 @@ import random
 import sys
 import time
 
+import models.weights as weight_store
 from src import forward
 from src.backprob import backprop
 from src.backprob import update
 from src.detect import data_loader
+from src.detect import decode
 from src.detect import evaluate
 from src.detect import loss
 
@@ -78,85 +80,22 @@ def load_training(training_file=TRAINING_FILE):
         return json.load(json_file)
 
 
-def run_one_sample(sample, config):
+def run_one_sample(sample, config, weights, value_names, divide_by):
+    stages, target, parts = forward.run_in_memory(
+        sample["image_path"], sample["label_path"], weights)
 
-    with contextlib.redirect_stdout(io.StringIO()):
-        parts = forward.run_pipeline(image_path=sample["image_path"],
-                                     label_path=sample["label_path"],
-                                     pipeline_file=config["forward_pipeline"],
-                                     stop_after=config["forward_until"],
-                                     loss_step=config["loss_step"])
+    gradients = backprop.run_backward_in_memory(stages, target, weights)
 
-        backprop.run_backward(config["backward_chain"])
-        update.main(learning_rate=config["learning_rate"])
+    moved = update.apply_gradients(weights, gradients,
+                                   config["learning_rate"], divide_by)
+    weights.update(moved)
 
-    return parts["total"]
+    predicted = decode.decode_grid(stages["head"], value_names,
+                                   config["eval_threshold"])
+    truth = evaluate.read_boxes(sample["label_path"])
+    counts = evaluate.evaluate(predicted, truth)
 
-
-def measure_precision(samples, config):
-    hits = 0
-    predicted = 0
-    actual = 0
-
-    for sample in samples:
-        with contextlib.redirect_stdout(io.StringIO()):
-            forward.run_pipeline(image_path=sample["image_path"],
-                                 label_path=sample["label_path"],
-                                 pipeline_file=config["forward_pipeline"])
-            counts = evaluate.main(label_file=sample["label_path"])
-
-        hits += counts["hits"]
-        predicted += counts["predicted"]
-        actual += counts["actual"]
-
-    precision = hits / predicted if predicted else 0.0
-    recall = hits / actual if actual else 0.0
-
-    return {"hits": hits, "predicted": predicted, "actual": actual,
-            "precision": precision, "recall": recall}
-
-
-def train_by_sample(samples, config):
-    print(f"one picture at a time, moving on at precision"
-          f" {config['target_precision']}"
-          f" or after {config['max_attempts_per_sample']} tries")
-    print()
-
-    mastered = 0
-
-    for index, sample in enumerate(samples, 1):
-        started = time.time()
-        name = os.path.basename(sample["image_path"])
-        total = 0.0
-        scores = {"precision": 0.0, "predicted": 0}
-        tries = 0
-
-        while tries < config["max_attempts_per_sample"]:
-            tries += 1
-            total = run_one_sample(sample, config)
-            scores = measure_precision([sample], config)
-
-            if scores["precision"] >= config["target_precision"]:
-                break
-
-        elapsed = time.time() - started
-        reached = scores["precision"] >= config["target_precision"]
-        mastered += 1 if reached else 0
-
-        loss.append_log_row(config["log_file"], index, total,
-                            scores["precision"], elapsed)
-
-        print(f"{index:5d}/{len(samples)}  {name[:20]:22s}"
-              f" tries {tries:3d}  loss {total:8.4f}"
-              f"  precision {scores['precision']:.4f}"
-              f"  boxes {scores['predicted']:3d}"
-              f"  {'OK' if reached else '--'}"
-              f"  {elapsed:.0f}s", flush=True)
-
-    print()
-    print(f"{mastered} of {len(samples)} pictures reached the target")
-
-    return mastered
+    return parts["total"], counts
 
 
 def train(sample_count=None, training_file=TRAINING_FILE):
@@ -169,23 +108,19 @@ def train(sample_count=None, training_file=TRAINING_FILE):
     if sample_count is not None:
         samples = samples[:sample_count]
 
-    eval_samples = samples[:config["eval_samples"]]
+    weights = weight_store.load_weights()
+    value_names = loss.load_value_names()
+    divide_by = float(weight_store.GRID_SIZE) ** 2
     shuffler = random.Random(0)
-
-    if config.get("advance_on_precision"):
-        print(f"training on {len(samples)} samples")
-        print(f"  learning rate {config['learning_rate']}")
-        return train_by_sample(samples, config)
-
     limit = config["max_epochs"]
 
     print(f"training on {len(samples)} samples")
     print(f"  learning rate {config['learning_rate']}")
     print(f"  stopping at precision {config['target_precision']}"
           + (f" or {limit} epochs" if limit else ", no epoch limit"))
+    print(f"  logging every picture to {config['log_file']}")
     print()
 
-    history = []
     epoch = 0
 
     while limit is None or epoch < limit:
@@ -197,44 +132,54 @@ def train(sample_count=None, training_file=TRAINING_FILE):
             shuffler.shuffle(order)
 
         totals = []
-        every = config.get("progress_every", 0)
+        hits = predicted_count = actual_count = 0
 
         for position, sample in enumerate(order, 1):
-            totals.append(run_one_sample(sample, config))
+            picture_started = time.time()
+            total, counts = run_one_sample(sample, config, weights,
+                                           value_names, divide_by)
+            picture_time = time.time() - picture_started
 
+            totals.append(total)
+            hits += counts["hits"]
+            predicted_count += counts["predicted"]
+            actual_count += counts["actual"]
+
+            loss.append_log_row(config["log_file"], epoch,
+                                os.path.basename(sample["image_path"]),
+                                total, counts["precision"], picture_time)
+
+            every = config.get("progress_every", 0)
             if every and position % every == 0:
                 spent = time.time() - started
                 left = spent / position * (len(order) - position)
                 print(f"  epoch {epoch:3d}  {position:4d}/{len(order)}"
                       f"  loss {sum(totals) / len(totals):8.4f}"
-                      f"  {spent / 60:.0f}m spent, {left / 60:.0f}m left",
-                      flush=True)
+                      f"  {spent:.0f}s spent, {left:.0f}s left", flush=True)
 
         elapsed = time.time() - started
+        weight_store.save_weights(weights)
 
         average = sum(totals) / len(totals)
-        scores = measure_precision(eval_samples, config)
-        history.append(scores["precision"])
-
-        loss.append_log_row(config["log_file"], epoch, average,
-                            scores["precision"], elapsed)
+        precision = hits / predicted_count if predicted_count else 0.0
+        recall = hits / actual_count if actual_count else 0.0
 
         print(f"epoch {epoch:3d}  loss {average:9.4f}"
-              f"  precision {scores['precision']:.4f}"
-              f"  recall {scores['recall']:.4f}"
-              f"  boxes {scores['predicted']:4d}"
-              f"  {elapsed:.0f}s")
+              f"  precision {precision:.4f}  recall {recall:.4f}"
+              f"  boxes {predicted_count:5d}"
+              f"  {elapsed:.0f}s  ({elapsed / len(order) * 1000:.0f} ms/picture)")
 
-        if scores["precision"] >= config["target_precision"]:
+        if precision >= config["target_precision"]:
             print()
             print(f"reached target precision {config['target_precision']}"
                   f" at epoch {epoch}")
             break
 
     print()
-    print(f"wrote {config['log_file']}")
+    print(f"wrote {config['log_file']} and models/weights.npz")
 
-    return history
+    return weights
+
 
 
 USAGE = """usage:

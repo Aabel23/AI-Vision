@@ -43,6 +43,7 @@
 #      - load_pipeline() : read the step list
 #      - call_step()     : hand one entry to the module that runs it
 #      - run_pipeline()  : one image through every step, in order
+#      - run_in_memory() : the same chain with nothing written to disk
 #      - load_training() : read the training settings
 #      - train()         : score sample after sample, epoch after epoch
 #
@@ -66,6 +67,7 @@ import numpy as np
 
 from src.detect import data_loader
 from src.detect import decode
+from src.detect import loss
 from src.detect import draw_boxes
 from src.detect import loss
 from src.image_process.main import activate
@@ -245,3 +247,63 @@ def run_pipeline(image_path=SAMPLE_IMAGE, label_path=SAMPLE_LABEL,
     return result
 
 
+
+
+def run_in_memory(image_path, label_path, weights, layer_count=4):
+    """
+    WHAT IT DOES
+        Run the same forward chain without touching disk, and score it.
+
+    HOW IT WORKS (step by step)
+        1. Read the picture, which is the one file that has to be read.
+        2. Call the pure function of each step in turn, keeping what it
+           produced in a dict rather than writing it out.
+        3. Build the target from the label and score the grid against it.
+
+    PARAMETERS
+        image_path (str)  : the .jpg to run.
+        label_path (str)  : the matching .txt.
+        weights (dict)    : the whole weight set, already in memory.
+        layer_count (int) : how many convolution blocks to run.
+
+    RETURNS
+        tuple: (stages, target, parts). stages holds every array the backward
+               pass will need, keyed as 'input', 'conv1', 'relu1', 'pool1' and
+               so on up to 'head'. parts is what loss.compute_loss returned.
+
+    EXAMPLE
+        stages, target, parts = run_in_memory(image, label, weights)
+        parts["total"]
+        -> 7.5118
+
+    NOTES
+        This is the same arithmetic the step files perform, called through the
+        same functions. What it skips is writing 39 arrays out and reading them
+        back, which measured 0.9 of the 1.0 second a picture used to take. The
+        step files are still there and still run on their own; this path is for
+        training, where nobody is watching the intermediate arrays.
+    """
+    stages = {"input": data_loader.load_image(image_path)}
+    signal = stages["input"]
+
+    for layer in range(1, layer_count + 1):
+        convolved = conv_filter.conv2d(signal, weights[f"conv{layer}_kernel"],
+                                       weights[f"conv{layer}_bias"])
+        activated = activate.relu(convolved)
+        pooled = pooling.max_pool2d(activated)
+
+        stages[f"conv{layer}"] = convolved
+        stages[f"relu{layer}"] = activated
+        stages[f"pool{layer}"] = pooled
+        signal = pooled
+
+    stages["head"] = head.conv1x1(signal, weights["head_kernel"],
+                                  weights["head_bias"])
+
+    names = loss.load_value_names()
+    boxes = loss.read_boxes(label_path)
+    target, responsible = loss.build_target(boxes, stages["head"].shape[1],
+                                            names)
+    parts = loss.compute_loss(stages["head"], target, responsible, names)
+
+    return stages, target, parts
