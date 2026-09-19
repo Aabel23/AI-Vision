@@ -18,7 +18,7 @@ That buys three things.
 - **Any step runs on its own.** `python -m src.image_process.main.pooling` works
   whether or not anything else ran today, as long as its input file exists.
 - **Every stage stays on disk.** After a run all the arrays sit in
-  `src/progress/` and can be opened without repeating the work. The backward
+  `src/result/` and can be opened without repeating the work. The backward
   pass will need exactly that record.
 - **A bigger model does not mean rewriting this.** What runs, in what order,
   reading and writing what, is described in `models/pipeline.json`, not in
@@ -78,7 +78,7 @@ image.jpg -> input.npy
   conv4 -> relu4 -> pool4        (128, 8, 8)
   head                           (5, 8, 8)
   decode                         boxes.txt
-  draw                           boxes.jpg
+  draw                           result.jpg
 ```
 
 **Training** - the same list stopped at `head`, then the scoring step:
@@ -97,7 +97,7 @@ many samples, the learning rate, where to stop, and where the log goes.
 ## 4. How to run it
 
 ```
-python -m src.main                 inference on one image, ending in boxes.jpg
+python -m src.main                 inference on one image, ending in result.jpg
 python -m src.main train           the epoch loop, ending in a log row
 python -m models.weights           rebuild models/weights.npz from seed 0
 ```
@@ -132,8 +132,8 @@ that step's `main()` accepts:
 
 ```json
 {"step": "conv", "layer": 2,
- "input_file": "src/progress/pool1.npy",
- "output_file": "src/progress/conv2.npy",
+ "input_file": "src/result/pool1.npy",
+ "output_file": "src/result/conv2.npy",
  "kernel_key": "conv2_kernel", "bias_key": "conv2_bias"}
 ```
 

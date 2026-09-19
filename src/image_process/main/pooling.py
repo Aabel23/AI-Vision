@@ -13,10 +13,10 @@
 #      this project and needs no weights: pooling has nothing to learn, so the
 #      archive is never opened here.
 #
-#          src/progress/relu{LAYER}.npy   what the activation produced
+#          src/result/relu{LAYER}.npy   what the activation produced
 #                        |
 #                        v
-#          src/progress/pool{LAYER}.npy   half the height, half the width
+#          src/result/pool{LAYER}.npy   half the height, half the width
 #
 #      Every map is pooled on its own. The number of maps never changes, only
 #      their height and width:
@@ -43,7 +43,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/progress/relu{LAYER}.npy
+#      - src/result/relu{LAYER}.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the layers in order later on
@@ -56,7 +56,7 @@
 import numpy as np
 
 # Where intermediate arrays are kept, relative to the repository root.
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 
 # A 2 x 2 window moved 2 pixels at a time covers the image with no overlap and
 # no gap, which halves both height and width exactly. The architecture counts
@@ -81,9 +81,9 @@ def input_path(layer):
         str: the activation output of the same layer.
 
     EXAMPLE
-        input_path(2)  -> "src/progress/relu2.npy"
+        input_path(2)  -> "src/result/rundata/relu2.npy"
     """
-    return f"{PROGRESS_FOLDER}/relu{layer}.npy"
+    return f"{RESULT_FOLDER}/relu{layer}.npy"
 
 
 def output_path(layer):
@@ -98,9 +98,9 @@ def output_path(layer):
         str: the path this step saves to.
 
     EXAMPLE
-        output_path(2)  -> "src/progress/pool2.npy"
+        output_path(2)  -> "src/result/rundata/pool2.npy"
     """
-    return f"{PROGRESS_FOLDER}/pool{layer}.npy"
+    return f"{RESULT_FOLDER}/pool{layer}.npy"
 
 
 def max_pool2d(x, pool_size=POOL_SIZE, stride=POOL_STRIDE):

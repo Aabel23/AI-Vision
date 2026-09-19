@@ -12,11 +12,11 @@
 #      This file is one isolated step of the backward chain. It imports nothing
 #      from this project and it holds no weights, because pooling has none.
 #
-#          src/progress/grad_pool{LAYER}.npy  the gradient arriving, small
-#          src/progress/relu{LAYER}.npy       what pooling was handed, large
+#          src/result/grad_pool{LAYER}.npy  the gradient arriving, small
+#          src/result/relu{LAYER}.npy       what pooling was handed, large
 #                        |
 #                        v
-#          src/progress/grad_relu{LAYER}.npy  the gradient continuing down
+#          src/result/grad_relu{LAYER}.npy  the gradient continuing down
 #
 #      Going forward, each 2 x 2 square was replaced by its largest value. Only
 #      that one value reached the rest of the network, so only it had any
@@ -47,7 +47,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/progress/grad_pool{LAYER}.npy and src/progress/relu{LAYER}.npy
+#      - src/result/grad_pool{LAYER}.npy and src/result/relu{LAYER}.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the backward chain
@@ -59,7 +59,7 @@
 
 import numpy as np
 
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 
 # Must match the window used going forward, in pooling.py.
 POOL_SIZE = 2
@@ -81,9 +81,9 @@ def input_path(layer):
         str: the gradient arriving from the layer above.
 
     EXAMPLE
-        input_path(4)  -> "src/progress/grad_pool4.npy"
+        input_path(4)  -> "src/result/rundata/grad_pool4.npy"
     """
-    return f"{PROGRESS_FOLDER}/grad_pool{layer}.npy"
+    return f"{RESULT_FOLDER}/grad_pool{layer}.npy"
 
 
 def output_path(layer):
@@ -98,9 +98,9 @@ def output_path(layer):
         str: the gradient handed on to the activation of the same layer.
 
     EXAMPLE
-        output_path(4)  -> "src/progress/grad_relu4.npy"
+        output_path(4)  -> "src/result/rundata/grad_relu4.npy"
     """
-    return f"{PROGRESS_FOLDER}/grad_relu{layer}.npy"
+    return f"{RESULT_FOLDER}/grad_relu{layer}.npy"
 
 
 def forward_path(layer):
@@ -115,9 +115,9 @@ def forward_path(layer):
         str: what the activation produced, which is what pooling was handed.
 
     EXAMPLE
-        forward_path(4)  -> "src/progress/relu4.npy"
+        forward_path(4)  -> "src/result/rundata/relu4.npy"
     """
-    return f"{PROGRESS_FOLDER}/relu{layer}.npy"
+    return f"{RESULT_FOLDER}/relu{layer}.npy"
 
 
 def pool_backward(grad_output, forward_input, pool_size=POOL_SIZE,

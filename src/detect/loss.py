@@ -11,11 +11,11 @@
 #      This file is one isolated step of the pipeline. It imports nothing from
 #      this project.
 #
-#          src/progress/head.npy    what the network predicted, (5, 8, 8)
+#          src/result/rundata/head.npy    what the network predicted, (5, 8, 8)
 #          a label .txt             what was actually in the picture
 #                        |
 #                        v
-#          src/progress/target.npy   the grid the network SHOULD have produced
+#          src/result/rundata/target.npy   the grid the network SHOULD have produced
 #
 #      Scoring one sample writes no log row. A row in the training log covers
 #      one epoch, and one sample cannot know the average over a whole pass nor
@@ -56,7 +56,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/progress/head.npy and a label-format .txt
+#      - src/result/rundata/head.npy and a label-format .txt
 #
 #  USED BY (who needs this file)
 #      - whatever runs the training chain
@@ -72,7 +72,7 @@ import sys
 import numpy as np
 
 # Where intermediate files are kept, relative to the repository root.
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 WEIGHTS_FILE = "models/weights.npz"
 VALUE_NAMES_KEY = "arch_VALUE_NAMES"
 
@@ -344,7 +344,7 @@ def append_log_row(text_path, epoch, image_name, total_loss, precision,
         None. The file is appended to as a side effect.
 
     EXAMPLE
-        append_log_row("src/progress/log.txt", 1, "abc.jpg", 5.58, 0.25, 0.10)
+        append_log_row("src/result/log.txt", 1, "abc.jpg", 5.58, 0.25, 0.10)
         adds: 1 | abc.jpg | 5.5850 | 0.2500 | 0.10s
 
     NOTES
@@ -400,10 +400,10 @@ def main(input_file=None, label_file=None, output_file=None, target_file=None,
         raise ValueError("loss needs a label_file; it has no default on purpose")
 
     if input_file is None:
-        input_file = f"{PROGRESS_FOLDER}/head.npy"
+        input_file = f"{RESULT_FOLDER}/head.npy"
 
     if target_file is None:
-        target_file = f"{PROGRESS_FOLDER}/target.npy"
+        target_file = f"{RESULT_FOLDER}/target.npy"
 
     prediction = np.load(input_file)
     value_names = load_value_names(weights_file)

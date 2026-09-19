@@ -98,21 +98,13 @@ def read_yolo_label(label_path: str) -> list[dict]:
         list[dict]: each dict has keys 'class_id', 'cx', 'cy', 'w', 'h'.
                     An empty file (image with no objects) returns an empty list.
 
-    RAISES
-        FileNotFoundError : the file does not exist.
-        ValueError        : a line does not hold 5 numbers -> corrupt label file.
-
     EXAMPLE
         read_yolo_label("data/labels/train/img001.txt")
         -> [{'class_id': 0, 'cx': 0.51, 'cy': 0.33, 'w': 0.18, 'h': 0.26}]
-
-    NOTES
-        Coordinates are already normalized in the file, so they lie in 0.0-1.0.
-        Multiply by image width/height to get pixels.
     """
 ```
 
-`HOW IT WORKS`, `RAISES` and `NOTES` may be dropped when the function is trivial.
+`HOW IT WORKS` may be dropped when the function is trivial.
 `WHAT IT DOES` / `PARAMETERS` / `RETURNS` / `EXAMPLE` may **never** be dropped.
 
 ---

@@ -13,11 +13,11 @@
 #      what the loss formula is. Every step after it sees a gradient and does
 #      not care where it came from.
 #
-#          src/progress/head.npy    what the network predicted, raw
-#          src/progress/target.npy  what it should have predicted
+#          src/result/rundata/head.npy    what the network predicted, raw
+#          src/result/rundata/target.npy  what it should have predicted
 #                        |
 #                        v
-#          src/progress/grad_head.npy   one number per prediction, same shape
+#          src/result/rundata/grad_head.npy   one number per prediction, same shape
 #
 #      A gradient here answers: nudge this raw number up by a hair, does the
 #      loss go up or down, and how fast. Positive means pushing that number
@@ -55,7 +55,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/progress/head.npy and src/progress/target.npy
+#      - src/result/rundata/head.npy and src/result/rundata/target.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the backward chain
@@ -67,7 +67,7 @@
 
 import numpy as np
 
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 WEIGHTS_FILE = "models/weights.npz"
 VALUE_NAMES_KEY = "arch_VALUE_NAMES"
 
@@ -202,13 +202,13 @@ def main(input_file=None, target_file=None, output_file=None,
         -> (5, 8, 8)
     """
     if input_file is None:
-        input_file = f"{PROGRESS_FOLDER}/head.npy"
+        input_file = f"{RESULT_FOLDER}/head.npy"
 
     if target_file is None:
-        target_file = f"{PROGRESS_FOLDER}/target.npy"
+        target_file = f"{RESULT_FOLDER}/target.npy"
 
     if output_file is None:
-        output_file = f"{PROGRESS_FOLDER}/grad_head.npy"
+        output_file = f"{RESULT_FOLDER}/grad_head.npy"
 
     prediction = np.load(input_file)
     target = np.load(target_file)

@@ -15,11 +15,11 @@
 #
 #      Gradients travel the opposite way to data:
 #
-#          loss -> head -> pool4 -> relu4 -> conv4 -> pool3 -> ... -> image
+#          loss -> head -> pool5 -> relu9 -> conv9 -> pool4 -> ... -> image
 #
-#      and every step leaves what it produced in src/progress, exactly as the
-#      forward steps do. After a run the gradient of all 98085 weights sits on
-#      disk, ready for whatever applies them.
+#      and every step leaves what it produced in src/result, exactly as the
+#      forward steps do. After a run the gradient of all 2650661 weights sits
+#      on disk, ready for whatever applies them.
 #
 #      This file performs no arithmetic, so a wrong number can never come from
 #      it, and it changes no weight: applying gradients is the update step.
@@ -33,7 +33,7 @@
 #  DEPENDS ON (what this file needs)
 #      - models/backward.json
 #      - the five backward step modules beside this file
-#      - the arrays src/forward.py left in src/progress
+#      - the arrays src/forward.py left in src/result
 #
 #  USED BY (who needs this file)
 #      - src/main.py
@@ -51,6 +51,7 @@ from src.backprob import head_backward
 from src.backprob import loss_backward
 from src.backprob import pool_backward
 from src.backprob import relu_backward
+from models import weights as weights_module
 
 # Which module runs each kind of backward step. Adding a new kind of layer means
 # a new module, one line here, and entries in the step list.
@@ -82,7 +83,7 @@ def load_chain(backward_file=BACKWARD_FILE):
 
     EXAMPLE
         len(load_chain())
-        -> 14
+        -> 25
     """
     with open(backward_file, "r") as json_file:
         return json.load(json_file)["steps"]
@@ -155,13 +156,8 @@ def run_backward(backward_file=BACKWARD_FILE):
     return result
 
 
-if __name__ == "__main__":
-    # Run from the repository root with:
-    #     python -m src.backprob.backprop
-    run_backward()
-
-
-def run_backward_in_memory(stages, target, weights, layer_count=4):
+def run_backward_in_memory(stages, target, weights,
+                           conv_channels=None, pool_after_layers=None):
     """
     WHAT IT DOES
         Run the same backward chain without touching disk.
@@ -169,15 +165,24 @@ def run_backward_in_memory(stages, target, weights, layer_count=4):
     HOW IT WORKS (step by step)
         1. Differentiate the loss to get the gradient at the head's output.
         2. Push it back through the head, collecting that layer's gradients.
-        3. Walk the blocks from the last to the first, undoing pooling, then
-           the activation, then the convolution, collecting as it goes.
+        3. Walk the layers from the last to the first. A layer only gets a
+           pool_backward call if its forward pass had a pool after it - see
+           NOTES. Every layer gets a relu_backward and a conv_backward.
 
     PARAMETERS
-        stages (dict)     : what run_in_memory produced, holding every array
-                            the backward pass needs.
-        target (np.ndarray): the grid the network should have produced.
-        weights (dict)    : the whole weight set, already in memory.
-        layer_count (int) : how many convolution blocks to walk back through.
+        stages (dict)            : what run_in_memory produced, holding every
+                                   array the backward pass needs.
+        target (np.ndarray)      : the grid the network should have produced.
+        weights (dict)           : the whole weight set, already in memory.
+        conv_channels (list)     : how many convolution layers to walk back
+                                   through, and how many filters each had.
+                                   Default None reads
+                                   models.weights.CONV_CHANNELS, so this stays
+                                   in step with whatever architecture
+                                   create_weights() built without an edit here.
+        pool_after_layers (list) : which of those layers (1-based) had a pool
+                                   after them going forward. Default None
+                                   reads models.weights.POOL_AFTER_LAYERS.
 
     RETURNS
         dict: one gradient per learnable array, keyed exactly as the archive
@@ -190,24 +195,62 @@ def run_backward_in_memory(stages, target, weights, layer_count=4):
 
     NOTES
         The same functions the step files call, handed arrays instead of file
-        names. Reading and writing those arrays was 0.238 s of the 0.354 s the
-        file-based chain took, so skipping it is most of the saving.
+        names.
+
+        A layer's forward step only pools when its number is in
+        pool_after_layers, and the same is true going backward: layers not in
+        that set skip pool_backward entirely and feed relu_backward straight
+        from the gradient the layer after them produced. This function used
+        to assume every layer pooled, which was only ever true for the
+        four-layer architecture it was first written against. Reading the
+        schedule from models.weights instead of assuming it keeps this
+        function correct if the architecture grows or shrinks again without
+        needing a matching edit here - the same reasoning src/forward.py's
+        run_in_memory now uses.
+
+        Working out which forward array feeds conv_backward as "the layer
+        below" needs the same schedule: it is stages["input"] only for
+        layer 1, the previous layer's pool output when the previous layer
+        pooled, and that previous layer's relu output when it did not.
     """
+    if conv_channels is None:
+        conv_channels = weights_module.CONV_CHANNELS
+    if pool_after_layers is None:
+        pool_after_layers = weights_module.POOL_AFTER_LAYERS
+
+    layer_count = len(conv_channels)
+    pool_after = set(pool_after_layers)
+
+    # Map each pooling layer to its pool number (1st pool, 2nd pool, ...) in
+    # the order pool_after_layers lists them, since layer number and pool
+    # number drift apart once not every layer pools.
+    pool_index_of_layer = {layer: index + 1
+                           for index, layer in enumerate(sorted(pool_after))}
+    last_pool_index = len(pool_after_layers)
+
     names = loss_backward.load_value_names()
     gradient = loss_backward.loss_gradient(stages["head"], target, names)
 
     gradients = {}
 
     kernel_grad, bias_grad, gradient = head_backward.head_backward(
-        gradient, stages[f"pool{layer_count}"], weights["head_kernel"])
+        gradient, stages[f"pool{last_pool_index}"], weights["head_kernel"])
     gradients["head_kernel"] = kernel_grad
     gradients["head_bias"] = bias_grad
 
     for layer in range(layer_count, 0, -1):
-        gradient = pool_backward.pool_backward(gradient, stages[f"relu{layer}"])
+        if layer in pool_after:
+            gradient = pool_backward.pool_backward(gradient, stages[f"relu{layer}"])
+
         gradient = relu_backward.relu_backward(gradient, stages[f"conv{layer}"])
 
-        below = stages["input"] if layer == 1 else stages[f"pool{layer - 1}"]
+        if layer == 1:
+            below = stages["input"]
+        elif (layer - 1) in pool_after:
+            below = stages[f"pool{pool_index_of_layer[layer - 1]}"]
+        else:
+            below = stages[f"relu{layer - 1}"]
+
         kernel_grad, bias_grad, gradient = conv_backward.conv_backward(
             gradient, below, weights[f"conv{layer}_kernel"])
 
@@ -215,3 +258,9 @@ def run_backward_in_memory(stages, target, weights, layer_count=4):
         gradients[f"conv{layer}_bias"] = bias_grad
 
     return gradients
+
+
+if __name__ == "__main__":
+    # Run from the repository root with:
+    #     python -m src.backprob.backprop
+    run_backward()

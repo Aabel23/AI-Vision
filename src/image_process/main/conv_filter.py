@@ -13,11 +13,11 @@
 #      this project: not the other steps, not models/weights.py. Everything it
 #      needs arrives through two files on disk.
 #
-#          src/progress/pool{LAYER-1}.npy   the previous step's output
+#          src/result/pool{LAYER-1}.npy   the previous step's output
 #          models/weights.npz               conv{LAYER}_kernel and _bias
 #                        |
 #                        v
-#          src/progress/conv{LAYER}.npy     what this step produces
+#          src/result/conv{LAYER}.npy     what this step produces
 #
 #      LAYER at the top decides which layer this run handles. It picks both
 #      the weights to pull out of the archive and the files to read and write,
@@ -42,7 +42,7 @@
 #  DEPENDS ON (what this file needs)
 #      - numpy
 #      - models/weights.npz
-#      - src/progress/input.npy for layer 1, pool{LAYER-1}.npy after that
+#      - src/result/rundata/input.npy for layer 1, pool{LAYER-1}.npy after that
 #
 #  USED BY (who needs this file)
 #      - whatever runs the layers in order later on
@@ -57,7 +57,7 @@ import numpy as np
 # Where the weights live and where intermediate arrays are kept, both relative
 # to the repository root.
 WEIGHTS_FILE = "models/weights.npz"
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 
 # Which layer this run handles. 1 to 4 are the convolution blocks; the output
 # head is a separate file because it has no activation or pooling after it.
@@ -77,13 +77,13 @@ def input_path(layer):
              pooling output of the layer before it.
 
     EXAMPLE
-        input_path(1)  -> "src/progress/input.npy"
-        input_path(3)  -> "src/progress/pool2.npy"
+        input_path(1)  -> "src/result/rundata/input.npy"
+        input_path(3)  -> "src/result/rundata/pool2.npy"
     """
     if layer == 1:
-        return f"{PROGRESS_FOLDER}/input.npy"
+        return f"{RESULT_FOLDER}/input.npy"
 
-    return f"{PROGRESS_FOLDER}/pool{layer - 1}.npy"
+    return f"{RESULT_FOLDER}/pool{layer - 1}.npy"
 
 
 def output_path(layer):
@@ -98,9 +98,9 @@ def output_path(layer):
         str: the path this step saves to.
 
     EXAMPLE
-        output_path(2)  -> "src/progress/conv2.npy"
+        output_path(2)  -> "src/result/rundata/conv2.npy"
     """
-    return f"{PROGRESS_FOLDER}/conv{layer}.npy"
+    return f"{RESULT_FOLDER}/conv{layer}.npy"
 
 
 def load_layer_weights(layer=None, kernel_key=None, bias_key=None,
@@ -122,19 +122,9 @@ def load_layer_weights(layer=None, kernel_key=None, bias_key=None,
         tuple: (kernel, bias). The kernel has shape (out_channels,
                in_channels, height, width) and the bias (out_channels,).
 
-    RAISES
-        FileNotFoundError: the archive does not exist.
-        KeyError         : no layer with that number is stored in it.
-
     EXAMPLE
         load_layer_weights(1)[0].shape
         -> (16, 3, 3, 3)
-
-    NOTES
-        Nothing else is read from the archive. The kernel shape carries every
-        number conv2d needs, so no architecture constant is copied into this
-        file. Naming the arrays explicitly is what lets a different model, with
-        layers called something else entirely, reuse this step untouched.
     """
     if kernel_key is None:
         kernel_key = f"conv{layer}_kernel"
@@ -170,12 +160,7 @@ def conv2d(x, kernel, bias):
     RETURNS
         np.ndarray: float32, shape (channels_out, height, width). Height and
                     width are unchanged because of the padding in step 2.
-
-    RAISES
-        ValueError: the input has a different number of channels than the
-                    kernel expects. Without this check numpy would broadcast
-                    the mismatch and silently return wrong numbers.
-
+                    
     EXAMPLE
         conv2d(np.zeros((3, 128, 128), dtype=np.float32),
                np.zeros((16, 3, 3, 3), dtype=np.float32),

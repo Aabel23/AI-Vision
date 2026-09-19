@@ -206,6 +206,26 @@ Right: `CONF_THRESHOLD = 0.25   # skip detections the model is unsure about`
 - If an explanation fails twice, **change the approach entirely** instead of
   repeating it.
 
+### 5.1. WHERE A DOCUMENT LIVES — MANDATORY
+
+Any prose document written **for the user to read** — a report, an analysis, a
+plan, a summary, a set of findings, a reference — goes in
+[docs/](docs/). Nowhere else.
+
+| Kind | Where | Format |
+|---|---|---|
+| Written for the user to read | `docs/` | `.md` |
+| Meant to be **looked at**, not read | anywhere it belongs | `.html` |
+
+**Only HTML may be used to present or display.** A chart, a diagram, a
+dashboard, a rendered view — these are written as `.html`, never as ASCII art
+in a text file and never as a wall of numbers in a `.txt`.
+
+A machine-generated `.txt` that a tool writes as its output is **not** a
+document under this rule: it is data, and it stays wherever the tool that reads
+it expects it. The moment its purpose becomes "the user reads this", it belongs
+in `docs/` as `.md`, or becomes a page as `.html`.
+
 ---
 
 ## 6. END-OF-TURN CHECKLIST
@@ -219,5 +239,7 @@ Right: `CONF_THRESHOLD = 0.25   # skip detections the model is unsure about`
 [ ] Does every new function have a docstring?
 [ ] Is any function longer than 30 lines?
 [ ] Did I explain every new technical term that appeared?
+[ ] Is every document I wrote for the user to read inside docs/ ?
+[ ] Did I use .html for anything meant to be looked at rather than read?
 [ ] Did I ask permission before moving to the next step?
 ```

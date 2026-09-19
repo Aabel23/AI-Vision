@@ -12,34 +12,63 @@
     "accepts. src/main.py passes the ones a given step takes and drops the",
     "rest, so a new step with new arguments needs no change there either.",
     "",
-    "src/progress/input.npy is not produced by any entry here: src/main.py",
+    "src/result/rundata/input.npy is not produced by any entry here: src/main.py",
     "writes it from the image before running this list.",
+    "",
+    "Expanded to nine conv layers across five downsampling stages (was four",
+    "conv layers / four stages). Four of the five stages now run two 3x3",
+    "convs before their pool instead of one; only the fifth stage (layer 9)",
+    "runs a single conv before pooling. 'layer' on a conv/relu step is the",
+    "flat 1-9 position from models/weights.py's CONV_CHANNELS, not a stage",
+    "number - conv3, for example, is the first conv of stage 2. A 'pool' step",
+    "is numbered separately (1-5, one per stage) since not every conv layer",
+    "is followed by one; models/weights.py's POOL_AFTER_LAYERS says which",
+    "conv layers those are ([2, 4, 6, 8, 9]).",
+    "",
+    "Five pools instead of four means the grid this pipeline ends on is",
+    "4 x 4, not 8 x 8 - see GRID_SIZE in models/weights.py.",
     "",
     "The last step has no 'image_file'. src/main.py supplies that at run time,",
     "because only it knows which photo is being processed. A key written here",
     "wins over the one it would have supplied."
   ],
   "steps": [
-    {"step": "conv", "layer": 1, "input_file": "src/progress/input.npy", "output_file": "src/progress/conv1.npy", "kernel_key": "conv1_kernel", "bias_key": "conv1_bias"},
-    {"step": "relu", "layer": 1, "input_file": "src/progress/conv1.npy", "output_file": "src/progress/relu1.npy"},
-    {"step": "pool", "layer": 1, "input_file": "src/progress/relu1.npy", "output_file": "src/progress/pool1.npy"},
+    {"step": "conv", "layer": 1, "input_file": "src/result/rundata/input.npy", "output_file": "src/result/rundata/conv1.npy", "kernel_key": "conv1_kernel", "bias_key": "conv1_bias"},
+    {"step": "relu", "layer": 1, "input_file": "src/result/rundata/conv1.npy", "output_file": "src/result/rundata/relu1.npy"},
 
-    {"step": "conv", "layer": 2, "input_file": "src/progress/pool1.npy", "output_file": "src/progress/conv2.npy", "kernel_key": "conv2_kernel", "bias_key": "conv2_bias"},
-    {"step": "relu", "layer": 2, "input_file": "src/progress/conv2.npy", "output_file": "src/progress/relu2.npy"},
-    {"step": "pool", "layer": 2, "input_file": "src/progress/relu2.npy", "output_file": "src/progress/pool2.npy"},
+    {"step": "conv", "layer": 2, "input_file": "src/result/rundata/relu1.npy", "output_file": "src/result/rundata/conv2.npy", "kernel_key": "conv2_kernel", "bias_key": "conv2_bias"},
+    {"step": "relu", "layer": 2, "input_file": "src/result/rundata/conv2.npy", "output_file": "src/result/rundata/relu2.npy"},
+    {"step": "pool", "pool": 1, "input_file": "src/result/rundata/relu2.npy", "output_file": "src/result/rundata/pool1.npy"},
 
-    {"step": "conv", "layer": 3, "input_file": "src/progress/pool2.npy", "output_file": "src/progress/conv3.npy", "kernel_key": "conv3_kernel", "bias_key": "conv3_bias"},
-    {"step": "relu", "layer": 3, "input_file": "src/progress/conv3.npy", "output_file": "src/progress/relu3.npy"},
-    {"step": "pool", "layer": 3, "input_file": "src/progress/relu3.npy", "output_file": "src/progress/pool3.npy"},
+    {"step": "conv", "layer": 3, "input_file": "src/result/rundata/pool1.npy", "output_file": "src/result/rundata/conv3.npy", "kernel_key": "conv3_kernel", "bias_key": "conv3_bias"},
+    {"step": "relu", "layer": 3, "input_file": "src/result/rundata/conv3.npy", "output_file": "src/result/rundata/relu3.npy"},
 
-    {"step": "conv", "layer": 4, "input_file": "src/progress/pool3.npy", "output_file": "src/progress/conv4.npy", "kernel_key": "conv4_kernel", "bias_key": "conv4_bias"},
-    {"step": "relu", "layer": 4, "input_file": "src/progress/conv4.npy", "output_file": "src/progress/relu4.npy"},
-    {"step": "pool", "layer": 4, "input_file": "src/progress/relu4.npy", "output_file": "src/progress/pool4.npy"},
+    {"step": "conv", "layer": 4, "input_file": "src/result/rundata/relu3.npy", "output_file": "src/result/rundata/conv4.npy", "kernel_key": "conv4_kernel", "bias_key": "conv4_bias"},
+    {"step": "relu", "layer": 4, "input_file": "src/result/rundata/conv4.npy", "output_file": "src/result/rundata/relu4.npy"},
+    {"step": "pool", "pool": 2, "input_file": "src/result/rundata/relu4.npy", "output_file": "src/result/rundata/pool2.npy"},
 
-    {"step": "head", "layer": 5, "input_file": "src/progress/pool4.npy", "output_file": "src/progress/head.npy", "kernel_key": "head_kernel", "bias_key": "head_bias"},
+    {"step": "conv", "layer": 5, "input_file": "src/result/rundata/pool2.npy", "output_file": "src/result/rundata/conv5.npy", "kernel_key": "conv5_kernel", "bias_key": "conv5_bias"},
+    {"step": "relu", "layer": 5, "input_file": "src/result/rundata/conv5.npy", "output_file": "src/result/rundata/relu5.npy"},
 
-    {"step": "decode", "layer": 6, "input_file": "src/progress/head.npy", "output_file": "src/progress/boxes.txt"},
+    {"step": "conv", "layer": 6, "input_file": "src/result/rundata/relu5.npy", "output_file": "src/result/rundata/conv6.npy", "kernel_key": "conv6_kernel", "bias_key": "conv6_bias"},
+    {"step": "relu", "layer": 6, "input_file": "src/result/rundata/conv6.npy", "output_file": "src/result/rundata/relu6.npy"},
+    {"step": "pool", "pool": 3, "input_file": "src/result/rundata/relu6.npy", "output_file": "src/result/rundata/pool3.npy"},
 
-    {"step": "draw", "layer": 7, "boxes_file": "src/progress/boxes.txt", "output_file": "src/progress/boxes.jpg"}
+    {"step": "conv", "layer": 7, "input_file": "src/result/rundata/pool3.npy", "output_file": "src/result/rundata/conv7.npy", "kernel_key": "conv7_kernel", "bias_key": "conv7_bias"},
+    {"step": "relu", "layer": 7, "input_file": "src/result/rundata/conv7.npy", "output_file": "src/result/rundata/relu7.npy"},
+
+    {"step": "conv", "layer": 8, "input_file": "src/result/rundata/relu7.npy", "output_file": "src/result/rundata/conv8.npy", "kernel_key": "conv8_kernel", "bias_key": "conv8_bias"},
+    {"step": "relu", "layer": 8, "input_file": "src/result/rundata/conv8.npy", "output_file": "src/result/rundata/relu8.npy"},
+    {"step": "pool", "pool": 4, "input_file": "src/result/rundata/relu8.npy", "output_file": "src/result/rundata/pool4.npy"},
+
+    {"step": "conv", "layer": 9, "input_file": "src/result/rundata/pool4.npy", "output_file": "src/result/rundata/conv9.npy", "kernel_key": "conv9_kernel", "bias_key": "conv9_bias"},
+    {"step": "relu", "layer": 9, "input_file": "src/result/rundata/conv9.npy", "output_file": "src/result/rundata/relu9.npy"},
+    {"step": "pool", "pool": 5, "input_file": "src/result/rundata/relu9.npy", "output_file": "src/result/rundata/pool5.npy"},
+
+    {"step": "head", "layer": 10, "input_file": "src/result/rundata/pool5.npy", "output_file": "src/result/rundata/head.npy", "kernel_key": "head_kernel", "bias_key": "head_bias"},
+
+    {"step": "decode", "layer": 11, "input_file": "src/result/rundata/head.npy", "output_file": "src/result/boxes.txt"},
+
+    {"step": "draw", "layer": 12, "boxes_file": "src/result/boxes.txt", "output_file": "src/result/result.jpg"}
   ]
 }

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- =============================================================================
+     FILE   : src/visualizer/index.html
+     PURPOSE: Static page showing what the training logs contain, as charts.
+     USAGE  : python -m src.visualizer.build_data   then open this file directly.
+              No web server is needed: the data arrives as .js, not by fetch().
+     ========================================================================== -->
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Training Observatory</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+    <div class="wrap">
+
+        <header>
+            <h1>Training Observatory</h1>
+            <p>What the from-scratch person detector actually did, read straight
+                off its own logs.</p>
+        </header>
+
+        <section class="kpi">
+            <div class="tile">
+                <div class="label">Training runs in the log</div>
+                <div class="value" id="t-runs">–</div>
+                <div class="note" id="t-runs-note"></div>
+            </div>
+            <div class="tile">
+                <div class="label">Best loss reached</div>
+                <div class="value" id="t-best">–</div>
+                <div class="note" id="t-best-note"></div>
+            </div>
+            <div class="tile">
+                <div class="label">Runs that got worse</div>
+                <div class="value" id="t-diverged">–</div>
+                <div class="note" id="t-diverged-note"></div>
+            </div>
+            <div class="tile">
+                <div class="label">Gradient check</div>
+                <div class="value" id="t-grad">–</div>
+                <div class="note" id="t-grad-note"></div>
+            </div>
+        </section>
+
+        <section class="picker-wrap">
+            <div class="picker-label">Which run to chart</div>
+            <div class="picker" id="run-picker"></div>
+            <p class="picker-note">The log is appended to and never cleared, so
+                these runs sit end to end in one file and each counts its epochs
+                again from 1. They are charted separately because averaging
+                across them would draw a curve no run ever produced.</p>
+        </section>
+
+        <section class="card" id="card-loss">
+            <h2>Loss while training</h2>
+            <p class="sub" id="loss-sub"></p>
+            <details>
+                <summary>Show the numbers</summary>
+                <div class="scroller">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Pictures</th>
+                                <th>Epoch</th>
+                                <th>Average loss</th>
+                                <th>Lowest</th>
+                                <th>Highest</th>
+                                <th>Precision</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tb-loss"></tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <section class="card" id="card-precision">
+            <h2>Precision while training</h2>
+            <p class="sub">Of the boxes the network claimed, the share that
+                landed on a real person. Its own chart, not stacked on the loss
+                axis: two measures of different scale cannot share one axis
+                honestly.</p>
+        </section>
+
+        <section class="card" id="card-gradient">
+            <h2>Gradient check</h2>
+            <p class="sub">Each dot is one weight. Across is what the backward
+                pass computed; up is what nudging that weight actually did to
+                the loss. The two are worked out independently, so dots sitting
+                on the dashed line mean the chain rule is right.</p>
+            <details>
+                <summary>Show the numbers</summary>
+                <div class="scroller">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Array</th>
+                                <th>Analytical</th>
+                                <th>Numerical</th>
+                                <th>Relative</th>
+                                <th>Absolute</th>
+                                <th>Verdict</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tb-gradient"></tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+
+        <footer>
+            Rebuild after a run with
+            <code>python -m src.visualizer.build_data</code>. Sources:
+            <code>src/result/training.txt</code> and
+            <code>src/visualizer/gradient_check.txt</code>.
+        </footer>
+
+    </div>
+
+    <script src="data/training.js"></script>
+    <script src="data/gradient.js"></script>
+    <script src="js/charts.js"></script>
+</body>
+
+</html>

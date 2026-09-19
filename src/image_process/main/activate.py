@@ -13,10 +13,10 @@
 #      this project and it needs no weights at all: ReLU has nothing to learn,
 #      so the archive is never opened here.
 #
-#          src/progress/conv{LAYER}.npy   what the convolution produced
+#          src/result/conv{LAYER}.npy   what the convolution produced
 #                        |
 #                        v
-#          src/progress/relu{LAYER}.npy   the same array with negatives gone
+#          src/result/relu{LAYER}.npy   the same array with negatives gone
 #
 #      LAYER at the top decides which layer this run handles, and picks both
 #      file names from it.
@@ -43,7 +43,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/progress/conv{LAYER}.npy
+#      - src/result/conv{LAYER}.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the layers in order later on
@@ -56,7 +56,7 @@
 import numpy as np
 
 # Where intermediate arrays are kept, relative to the repository root.
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 
 # Which layer this run handles. 1 to 4 are the convolution blocks. There is no
 # layer 5 here: the output head deliberately has no activation after it, so
@@ -76,9 +76,9 @@ def input_path(layer):
         str: the convolution output of the same layer.
 
     EXAMPLE
-        input_path(2)  -> "src/progress/conv2.npy"
+        input_path(2)  -> "src/result/rundata/conv2.npy"
     """
-    return f"{PROGRESS_FOLDER}/conv{layer}.npy"
+    return f"{RESULT_FOLDER}/conv{layer}.npy"
 
 
 def output_path(layer):
@@ -93,9 +93,9 @@ def output_path(layer):
         str: the path this step saves to.
 
     EXAMPLE
-        output_path(2)  -> "src/progress/relu2.npy"
+        output_path(2)  -> "src/result/rundata/relu2.npy"
     """
-    return f"{PROGRESS_FOLDER}/relu{layer}.npy"
+    return f"{RESULT_FOLDER}/relu{layer}.npy"
 
 
 def relu(x):

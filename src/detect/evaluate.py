@@ -10,7 +10,7 @@
 #  INTRODUCTION
 #      This file is one isolated step. It imports nothing from this project.
 #
-#          src/progress/boxes.txt   what the network claimed
+#          src/result/boxes.txt   what the network claimed
 #          a label .txt             what was actually there
 #                        |
 #                        v
@@ -61,7 +61,7 @@
 
 import sys
 
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result"
 
 # Overlap at or above which a prediction counts as finding the box it matched.
 IOU_THRESHOLD = 0.5
@@ -84,7 +84,7 @@ def read_boxes(text_path):
         ValueError: a line does not hold 5 numbers.
 
     EXAMPLE
-        read_boxes("src/progress/boxes.txt")[0]
+        read_boxes("src/result/boxes.txt")[0]
         -> {'cx': 0.2558, 'cy': 0.6028, 'w': 0.2506, 'h': 0.5645}
     """
     with open(text_path, "r") as text_file:
@@ -256,7 +256,7 @@ def main(predictions_file=None, label_file=None, iou_threshold=IOU_THRESHOLD):
         raise ValueError("evaluate needs a label_file; it has no default")
 
     if predictions_file is None:
-        predictions_file = f"{PROGRESS_FOLDER}/boxes.txt"
+        predictions_file = f"{RESULT_FOLDER}/boxes.txt"
 
     predictions = read_boxes(predictions_file)
     truth = read_boxes(label_file)

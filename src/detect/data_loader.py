@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/data_loader.py
 #  MODULE   : detect
-#  STATUS   : 🔒 LEGACY — LOCKED
-#  LOCKED ON: 2026-09-02
+#  STATUS   : IN DEVELOPMENT
+#  LOCKED ON: (not locked)
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Read one dataset sample from disk: the image and its box labels.

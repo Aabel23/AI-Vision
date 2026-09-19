@@ -1,0 +1,366 @@
+/* =============================================================================
+   FILE   : src/visualizer/css/style.css
+   PURPOSE: Look and theme for index.html.
+   NOTE   : Every colour is a token defined once here. The light values sit on
+            bare :root; the dark ones are repeated under both the OS setting and
+            an explicit data-theme stamp, so a manual toggle wins either way.
+   ========================================================================== */
+
+:root {
+    color-scheme: light;
+
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --muted: #898781;
+    --gridline: #e1e0d9;
+    --baseline: #c3c2b7;
+    --series-1: #2a78d6;
+    --good: #006300;
+    --critical: #d03b3b;
+    --border: rgba(11, 11, 11, 0.10);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        color-scheme: dark;
+
+        --page: #0d0d0d;
+        --surface: #1a1a19;
+        --text-primary: #ffffff;
+        --text-secondary: #c3c2b7;
+        --muted: #898781;
+        --gridline: #2c2c2a;
+        --baseline: #383835;
+        --series-1: #3987e5;
+        --good: #0ca30c;
+        --critical: #d03b3b;
+        --border: rgba(255, 255, 255, 0.10);
+    }
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --text-primary: #ffffff;
+    --text-secondary: #c3c2b7;
+    --muted: #898781;
+    --gridline: #2c2c2a;
+    --baseline: #383835;
+    --series-1: #3987e5;
+    --good: #0ca30c;
+    --critical: #d03b3b;
+    --border: rgba(255, 255, 255, 0.10);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 32px 24px 64px;
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.wrap {
+    max-width: 1000px;
+    margin: 0 auto;
+}
+
+header h1 {
+    margin: 0 0 4px;
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+
+header p {
+    margin: 0 0 28px;
+    color: var(--text-secondary);
+}
+
+/* ---- stat tiles ---------------------------------------------------------- */
+
+.kpi {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+}
+
+.tile {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+}
+
+.tile .label {
+    color: var(--text-secondary);
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.tile .value {
+    font-size: 30px;
+    font-weight: 620;
+    letter-spacing: -0.02em;
+}
+
+.tile .note {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.tile .value.good {
+    color: var(--good);
+}
+
+/* ---- run picker ---------------------------------------------------------- */
+
+.picker-wrap {
+    margin-bottom: 20px;
+}
+
+.picker-label {
+    color: var(--text-secondary);
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+.picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.picker button {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 14px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.picker button:hover {
+    border-color: var(--baseline);
+}
+
+.picker button[aria-pressed="true"] {
+    border-color: var(--series-1);
+    box-shadow: inset 0 0 0 1px var(--series-1);
+}
+
+.picker button .meta {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.picker-note {
+    color: var(--muted);
+    font-size: 12.5px;
+    margin: 10px 0 0;
+    max-width: 78ch;
+}
+
+/* ---- chart cards --------------------------------------------------------- */
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 20px 12px;
+    margin-bottom: 20px;
+    position: relative;
+}
+
+.card h2 {
+    margin: 0 0 2px;
+    font-size: 17px;
+    font-weight: 620;
+}
+
+.card .sub {
+    margin: 0 0 14px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.plot {
+    width: 100%;
+    display: block;
+    overflow: visible;
+}
+
+.grid-line {
+    stroke: var(--gridline);
+    stroke-width: 1;
+}
+
+.axis-line {
+    stroke: var(--baseline);
+    stroke-width: 1;
+}
+
+.tick-text {
+    fill: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.axis-title {
+    fill: var(--text-secondary);
+    font-size: 12px;
+}
+
+.series-line {
+    fill: none;
+    stroke: var(--series-1);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.series-dot {
+    fill: var(--series-1);
+    stroke: var(--surface);
+    stroke-width: 2;
+}
+
+.reference-line {
+    stroke: var(--baseline);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    fill: none;
+}
+
+.crosshair {
+    stroke: var(--baseline);
+    stroke-width: 1;
+    pointer-events: none;
+}
+
+.hover-dot {
+    fill: var(--series-1);
+    stroke: var(--surface);
+    stroke-width: 2;
+    pointer-events: none;
+}
+
+/* ---- tooltip ------------------------------------------------------------- */
+
+.tip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-primary);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 90ms ease;
+    z-index: 5;
+}
+
+.tip.on {
+    opacity: 1;
+}
+
+.tip b {
+    font-weight: 620;
+}
+
+.tip .k {
+    color: var(--text-secondary);
+}
+
+.tip .n {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- table view ---------------------------------------------------------- */
+
+details {
+    margin-top: 6px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+}
+
+summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 13px;
+    padding: 4px 0;
+}
+
+.scroller {
+    max-height: 320px;
+    overflow: auto;
+    margin-top: 8px;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+    text-align: right;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+th:first-child,
+td:first-child {
+    text-align: left;
+}
+
+thead th {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+td.ok {
+    color: var(--good);
+}
+
+td.bad {
+    color: var(--critical);
+}
+
+footer {
+    color: var(--muted);
+    font-size: 12.5px;
+    margin-top: 28px;
+}
+
+footer code {
+    font-size: 12px;
+}

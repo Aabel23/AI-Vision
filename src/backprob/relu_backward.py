@@ -12,11 +12,11 @@
 #      This file is one isolated step of the backward chain. It imports nothing
 #      from this project and it holds no weights, because ReLU has none.
 #
-#          src/progress/grad_relu{LAYER}.npy  the gradient arriving from below
-#          src/progress/conv{LAYER}.npy       what ReLU was handed going forward
+#          src/result/grad_relu{LAYER}.npy  the gradient arriving from below
+#          src/result/conv{LAYER}.npy       what ReLU was handed going forward
 #                        |
 #                        v
-#          src/progress/grad_conv{LAYER}.npy  the gradient continuing down
+#          src/result/grad_conv{LAYER}.npy  the gradient continuing down
 #
 #      ReLU is max(0, x), so its slope is 1 wherever x was positive and 0
 #      wherever it was not. Multiplying by that is the whole operation:
@@ -43,7 +43,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/progress/grad_relu{LAYER}.npy and src/progress/conv{LAYER}.npy
+#      - src/result/grad_relu{LAYER}.npy and src/result/conv{LAYER}.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the backward chain
@@ -55,7 +55,7 @@
 
 import numpy as np
 
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 
 # Which layer this run handles. 1 to 4 are the convolution blocks.
 LAYER = 4
@@ -73,9 +73,9 @@ def input_path(layer):
         str: the gradient the pooling step below handed up.
 
     EXAMPLE
-        input_path(4)  -> "src/progress/grad_relu4.npy"
+        input_path(4)  -> "src/result/rundata/grad_relu4.npy"
     """
-    return f"{PROGRESS_FOLDER}/grad_relu{layer}.npy"
+    return f"{RESULT_FOLDER}/grad_relu{layer}.npy"
 
 
 def output_path(layer):
@@ -90,9 +90,9 @@ def output_path(layer):
         str: the gradient handed on to the convolution of the same layer.
 
     EXAMPLE
-        output_path(4)  -> "src/progress/grad_conv4.npy"
+        output_path(4)  -> "src/result/rundata/grad_conv4.npy"
     """
-    return f"{PROGRESS_FOLDER}/grad_conv{layer}.npy"
+    return f"{RESULT_FOLDER}/grad_conv{layer}.npy"
 
 
 def forward_path(layer):
@@ -107,9 +107,9 @@ def forward_path(layer):
         str: what the convolution produced, which is what ReLU was handed.
 
     EXAMPLE
-        forward_path(4)  -> "src/progress/conv4.npy"
+        forward_path(4)  -> "src/result/rundata/conv4.npy"
     """
-    return f"{PROGRESS_FOLDER}/conv{layer}.npy"
+    return f"{RESULT_FOLDER}/conv{layer}.npy"
 
 
 def relu_backward(grad_output, forward_input):

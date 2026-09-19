@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : src/detect/draw_boxes.py
 #  MODULE   : detect
-#  STATUS   : 🔒 LEGACY — LOCKED
-#  LOCKED ON: 2026-09-02
+#  STATUS   : IN DEVELOPMENT
+#  LOCKED ON: (not locked)
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Draw a list of boxes onto a photo so a human can see where they landed.
@@ -12,10 +12,10 @@
 #      this project. It is the first step needing two inputs:
 #
 #          the original .jpg        the picture to draw on
-#          src/progress/boxes.txt   what to draw
+#          src/result/boxes.txt   what to draw
 #                        |
 #                        v
-#          src/progress/boxes.jpg   the two put together
+#          src/result/result.jpg   the two put together
 #
 #      It does not care where the boxes came from. The file it reads has the
 #      same five columns as data/labels/train/*.txt, so the same step draws a
@@ -54,7 +54,7 @@ from PIL import Image, ImageDraw
 # the only folder this step knows about. It never reaches into data/: the photo
 # to draw on is handed in by whoever is running the pipeline, because only they
 # know which image is being processed.
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result"
 
 BOX_COLOUR = "red"
 BOX_WIDTH = 3               # 3 px reads clearly on a photo about 1000 px wide
@@ -85,7 +85,7 @@ def read_boxes(text_path):
         ValueError: a line does not hold 5 numbers.
 
     EXAMPLE
-        read_boxes("src/progress/boxes.txt")[0]
+        read_boxes("src/result/boxes.txt")[0]
         -> {'class_id': 0, 'cx': 0.2558, 'cy': 0.6028, 'w': 0.2506, 'h': 0.5645}
 
     NOTES
@@ -177,7 +177,7 @@ def draw_boxes(image, boxes, line_width=BOX_WIDTH, colour=BOX_COLOUR):
 
     EXAMPLE
         drawn = draw_boxes(Image.open("photo.jpg"), boxes)
-        drawn.save("photo_with_boxes.jpg")
+        drawn.save("photo_with_result.jpg")
     """
     drawn = image.copy()
     painter = ImageDraw.Draw(drawn)
@@ -201,7 +201,7 @@ def main(image_file, boxes_file=None, output_file=None,
                            deciding which photo is being worked on.
         boxes_file (str) : the .txt to read. Defaults to boxes.txt in the
                            progress folder.
-        output_file (str): the .jpg to write. Defaults to boxes.jpg there.
+        output_file (str): the .jpg to write. Defaults to result.jpg there.
         line_width (int) : outline thickness in pixels.
 
     RETURNS
@@ -215,13 +215,13 @@ def main(image_file, boxes_file=None, output_file=None,
 
     NOTES
         This is the one step whose output is meant for a person rather than
-        for the next step. Nothing reads boxes.jpg back.
+        for the next step. Nothing reads result.jpg back.
     """
     if boxes_file is None:
-        boxes_file = f"{PROGRESS_FOLDER}/boxes.txt"
+        boxes_file = f"{RESULT_FOLDER}/boxes.txt"
 
     if output_file is None:
-        output_file = f"{PROGRESS_FOLDER}/boxes.jpg"
+        output_file = f"{RESULT_FOLDER}/result.jpg"
 
     image = Image.open(image_file).convert("RGB")
     boxes = read_boxes(boxes_file)

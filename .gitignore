@@ -33,4 +33,4 @@ checkpoints/
 Thumbs.db
 
 # Generated feature maps and intermediate arrays
-src/progress/
+src/result/

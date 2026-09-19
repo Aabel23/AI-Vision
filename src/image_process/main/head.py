@@ -11,11 +11,11 @@
 #      This file is one isolated step of the pipeline. It imports nothing from
 #      this project; the weights arrive out of the archive on disk.
 #
-#          src/progress/pool{LAST}.npy   the last block's output
+#          src/result/pool{LAST}.npy   the last block's output
 #          models/weights.npz            head_kernel and head_bias
 #                        |
 #                        v
-#          src/progress/head.npy         (5, 8, 8), the prediction grid
+#          src/result/rundata/head.npy         (5, 8, 8), the prediction grid
 #
 #      It is a separate file from conv_filter.py for two reasons that are not
 #      about naming. Its kernel is 1 x 1, so it mixes channels without looking
@@ -42,7 +42,7 @@
 #  DEPENDS ON (what this file needs)
 #      - numpy
 #      - models/weights.npz
-#      - src/progress/pool{LAST}.npy
+#      - src/result/pool{LAST}.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the layers in order later on
@@ -57,7 +57,7 @@ import numpy as np
 # Where the weights live and where intermediate arrays are kept, both relative
 # to the repository root.
 WEIGHTS_FILE = "models/weights.npz"
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 
 # Name of the architecture entry listing one filter count per conv block. Its
 # length says how many blocks run before this step, so the number 4 is never
@@ -101,9 +101,9 @@ def input_path(weights_file=WEIGHTS_FILE):
         str: the pooling output of the last block.
 
     EXAMPLE
-        input_path()  -> "src/progress/pool4.npy"
+        input_path()  -> "src/result/rundata/pool4.npy"
     """
-    return f"{PROGRESS_FOLDER}/pool{last_block_number(weights_file)}.npy"
+    return f"{RESULT_FOLDER}/pool{last_block_number(weights_file)}.npy"
 
 
 def output_path():
@@ -115,9 +115,9 @@ def output_path():
         str: the path this step saves to.
 
     EXAMPLE
-        output_path()  -> "src/progress/head.npy"
+        output_path()  -> "src/result/rundata/head.npy"
     """
-    return f"{PROGRESS_FOLDER}/head.npy"
+    return f"{RESULT_FOLDER}/head.npy"
 
 
 def load_head_weights(kernel_key="head_kernel", bias_key="head_bias",

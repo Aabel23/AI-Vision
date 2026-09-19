@@ -12,7 +12,7 @@
 #      other file reads them.
 #
 #          models/weights.npz            the numbers as they stand
-#          src/progress/grad_*.npy       which way each one should move
+#          src/result/grad_*.npy       which way each one should move
 #                        |
 #                        v
 #          models/weights.npz            overwritten, one step downhill
@@ -44,7 +44,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - models/weights.npz and the gradients in src/progress
+#      - models/weights.npz and the gradients in src/result
 #
 #  USED BY (who needs this file)
 #      - src/main.py
@@ -59,7 +59,7 @@ import time
 
 import numpy as np
 
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 WEIGHTS_FILE = "models/weights.npz"
 ARCH_PREFIX = "arch_"
 GRID_SIZE_KEY = "arch_GRID_SIZE"
@@ -76,23 +76,23 @@ LOAD_ATTEMPTS = 4
 LOAD_PAUSE = 0.05
 
 
-def gradient_path(name, progress_folder=PROGRESS_FOLDER):
+def gradient_path(name, result_folder=RESULT_FOLDER):
     """
     WHAT IT DOES
         Work out where a weight array's gradient was written.
 
     PARAMETERS
         name (str)            : the array's name in the archive.
-        progress_folder (str) : where the backward pass writes.
+        result_folder (str) : where the backward pass writes.
 
     RETURNS
         str: the path the backward chain saved that gradient to.
 
     EXAMPLE
         gradient_path("conv2_kernel")
-        -> "src/progress/grad_conv2_kernel.npy"
+        -> "src/result/rundata/grad_conv2_kernel.npy"
     """
-    return f"{progress_folder}/grad_{name}.npy"
+    return f"{result_folder}/grad_{name}.npy"
 
 
 def load_gradient(path, attempts=LOAD_ATTEMPTS, pause=LOAD_PAUSE):
@@ -113,7 +113,7 @@ def load_gradient(path, attempts=LOAD_ATTEMPTS, pause=LOAD_PAUSE):
                   means it is truly damaged rather than merely being written.
 
     EXAMPLE
-        load_gradient("src/progress/grad_head_bias.npy").shape
+        load_gradient("src/result/rundata/grad_head_bias.npy").shape
         -> (5,)
 
     NOTES
@@ -171,7 +171,7 @@ def apply_gradients(weights, gradients, learning_rate, divide_by):
 
 
 def main(learning_rate=LEARNING_RATE, weights_file=WEIGHTS_FILE,
-         progress_folder=PROGRESS_FOLDER, divide_by=None):
+         result_folder=RESULT_FOLDER, divide_by=None):
     """
     WHAT IT DOES
         Run this step: read the weights and their gradients, take one step
@@ -180,7 +180,7 @@ def main(learning_rate=LEARNING_RATE, weights_file=WEIGHTS_FILE,
     PARAMETERS
         learning_rate (float) : how far to move. Default LEARNING_RATE.
         weights_file (str)    : the archive to read and overwrite.
-        progress_folder (str) : where the gradients are.
+        result_folder (str) : where the gradients are.
         divide_by (float)     : what to divide gradients by. Read from the
                                 archive's grid size squared when left out, so
                                 it matches how many cells the loss added up.
@@ -209,7 +209,7 @@ def main(learning_rate=LEARNING_RATE, weights_file=WEIGHTS_FILE,
 
     gradients = {}
     for name in weights:
-        path = gradient_path(name, progress_folder)
+        path = gradient_path(name, result_folder)
         if os.path.exists(path):
             gradients[name] = load_gradient(path)
 

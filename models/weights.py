@@ -1,8 +1,8 @@
 # =============================================================================
 #  FILE     : models/weights.py
 #  MODULE   : models
-#  STATUS   : 🔒 LEGACY — LOCKED
-#  LOCKED ON: 2026-09-02
+#  STATUS   : ACTIVE — EXPANDED
+#  EXPANDED ON: 2026-09-03
 # -----------------------------------------------------------------------------
 #  PURPOSE
 #      Create the starting weight set of the person-detection network.
@@ -20,14 +20,37 @@
 #      The network shape is hard-coded on purpose: one look at the constants
 #      below tells the whole architecture.
 #
-#          input                             128 x 128 x   3   (RGB, resized)
-#            conv1   16 filters 3x3 + pool ->  64 x  64 x  16
-#            conv2   32 filters 3x3 + pool ->  32 x  32 x  32
-#            conv3   64 filters 3x3 + pool ->  16 x  16 x  64
-#            conv4  128 filters 3x3 + pool ->   8 x   8 x 128
-#            head     5 filters 1x1        ->   8 x   8 x   5
+#          input                              128 x 128 x   3   (RGB, resized)
+#            conv1   32 filters 3x3          -> 128 x 128 x  32
+#            conv2   32 filters 3x3 + pool   ->  64 x  64 x  32
+#            conv3   64 filters 3x3          ->  64 x  64 x  64
+#            conv4   64 filters 3x3 + pool   ->  32 x  32 x  64
+#            conv5  128 filters 3x3          ->  32 x  32 x 128
+#            conv6  128 filters 3x3 + pool   ->  16 x  16 x 128
+#            conv7  256 filters 3x3          ->  16 x  16 x 256
+#            conv8  256 filters 3x3 + pool   ->   8 x   8 x 256
+#            conv9  640 filters 3x3 + pool   ->   4 x   4 x 640
+#            head     5 filters 1x1          ->   4 x   4 x   5
 #
-#      The output is an 8 x 8 grid. Each cell carries 5 numbers:
+#      This is the same shape as before the expansion (a chain of conv+relu
+#      stages, each ending in a 2x2 maxpool, then a single 1x1 detection
+#      head) — just deeper and wider. Every stage now runs two 3x3 convs
+#      before its pool instead of one, and the channel counts roughly double
+#      per stage (32/64/128/256/640 instead of 16/32/64/128). Five pools
+#      instead of four means five halvings of 128, so the output grid is now
+#      4 x 4 instead of 8 x 8 — a total stride of 32, the same downsampling
+#      factor YOLO's coarsest detection scale uses.
+#
+#      This puts the network at 2,650,661 learnable numbers, in the same
+#      ballpark as YOLO26's smallest ("nano") variant, which sits around
+#      2.6 million parameters. It is still a single-scale, single-class
+#      detector — YOLO26 itself gets to that count very differently (three
+#      detection heads at three scales, fused through an FPN/PAN neck, built
+#      from C3k2 blocks rather than plain conv stacks); matching parameter
+#      count is not the same as matching architecture. This file only grows
+#      the existing single-branch design to a comparable size.
+#
+#      The output is a 4 x 4 grid. Each cell carries 5 numbers:
 #          objectness - is the centre of a person inside this cell?
 #          tx, ty     - where inside the cell is that centre?
 #          tw, th     - how wide and how tall is the box?
@@ -67,8 +90,22 @@ import numpy as np
 INPUT_SIZE = 128        # every image is resized to 128 x 128 before entering
 INPUT_CHANNELS = 3      # RGB; the dataset images are all PIL mode "RGB"
 KERNEL_SIZE = 3         # every conv layer slides a 3 x 3 window
-CONV_CHANNELS = [16, 32, 64, 128]   # number of filters per conv layer, in order
-GRID_SIZE = 8           # 128 halved by four maxpool layers -> 8 x 8 output grid
+
+# Number of filters per conv layer, in order. Nine layers now instead of
+# four: each of the five downsampling stages runs one conv before its pool,
+# and four of the five stages run a second conv first to add depth without
+# adding another halving. Layer index (1-based) -> what pipeline.json and
+# backward.json call "layer" for that conv/relu pair.
+CONV_CHANNELS = [32, 32, 64, 64, 128, 128, 256, 256, 640]
+
+# Which of the CONV_CHANNELS layers (1-based) are followed by a 2x2 maxpool.
+# Everything else in models/weights.py is agnostic to pooling — pooling is a
+# pipeline.json step, not a weight array — but this constant is exported so
+# GRID_SIZE below, and anything else that needs to know the downsampling
+# schedule, has one place to read it from instead of re-deriving it.
+POOL_AFTER_LAYERS = [2, 4, 6, 8, 9]
+
+GRID_SIZE = INPUT_SIZE // (2 ** len(POOL_AFTER_LAYERS))  # 128 / 2^5 = 4
 VALUES_PER_CELL = 5     # objectness, tx, ty, tw, th - one box per grid cell
 
 # What each of those five values means, in the order the head stores them.
@@ -125,15 +162,17 @@ def create_weights(random_seed: int = DEFAULT_SEED) -> dict:
                            failed training run reproducible. Default 0.
 
     RETURNS
-        dict: keys are strings such as 'conv1_kernel', 'conv1_bias',
-              'head_kernel', 'head_bias'. Values are float32 numpy arrays.
-              Kernels have shape (out_channels, in_channels, height, width);
-              biases have shape (out_channels,).
+        dict: keys are strings such as 'conv1_kernel', 'conv1_bias', ...,
+              'conv9_kernel', 'conv9_bias', 'head_kernel', 'head_bias'.
+              Values are float32 numpy arrays. Kernels have shape
+              (out_channels, in_channels, height, width); biases have shape
+              (out_channels,).
 
     EXAMPLE
         weights = create_weights()
-        weights["conv1_kernel"].shape   -> (16, 3, 3, 3)
-        weights["head_bias"].shape      -> (5,)
+        weights["conv1_kernel"].shape   -> (32, 3, 3, 3)
+        weights["conv9_kernel"].shape   -> (640, 256, 3, 3)
+        weights["head_kernel"].shape    -> (5, 640, 1, 1)
 
     NOTES
         Biases start at zero rather than at random. A random bias would shift
@@ -159,7 +198,7 @@ def create_weights(random_seed: int = DEFAULT_SEED) -> dict:
         # This layer's output width becomes the next layer's input width.
         channels_in = channels_out
 
-    # Output head: a 1 x 1 kernel turning 128 channels into 5 prediction numbers.
+    # Output head: a 1 x 1 kernel turning 640 channels into 5 prediction numbers.
     head_shape = (VALUES_PER_CELL, channels_in, HEAD_KERNEL_SIZE, HEAD_KERNEL_SIZE)
     head_fan_in = channels_in * HEAD_KERNEL_SIZE * HEAD_KERNEL_SIZE
     head_scale = np.float32(np.sqrt(HE_GAIN / head_fan_in))
@@ -200,6 +239,7 @@ def save_weights(weights: dict, output_path: str = WEIGHTS_FILE) -> None:
         ARCH_PREFIX + "VALUES_PER_CELL": VALUES_PER_CELL,
         ARCH_PREFIX + "HEAD_KERNEL_SIZE": HEAD_KERNEL_SIZE,
         ARCH_PREFIX + "CONV_CHANNELS": np.array(CONV_CHANNELS),
+        ARCH_PREFIX + "POOL_AFTER_LAYERS": np.array(POOL_AFTER_LAYERS),
         ARCH_PREFIX + "VALUE_NAMES": np.array(VALUE_NAMES),
     }
     np.savez(output_path, **weights, **architecture)
@@ -223,7 +263,7 @@ def load_weights(input_path: str = WEIGHTS_FILE) -> dict:
     EXAMPLE
         weights = load_weights()
         weights["conv1_kernel"].shape
-        -> (16, 3, 3, 3)
+        -> (32, 3, 3, 3)
 
     NOTES
         np.load hands back a lazy archive object that reads each array only
@@ -250,17 +290,18 @@ def load_architecture(input_path: str = WEIGHTS_FILE) -> dict:
 
     RETURNS
         dict: keys without the prefix, such as 'INPUT_SIZE' and 'GRID_SIZE'.
-              Single numbers come back as int, CONV_CHANNELS as a list.
+              Single numbers come back as int, list-valued entries
+              (CONV_CHANNELS, POOL_AFTER_LAYERS) as a list of int.
 
     RAISES
         FileNotFoundError: no weight file has been saved yet.
 
     EXAMPLE
-        load_architecture()["INPUT_SIZE"]
-        -> 128
+        load_architecture()["GRID_SIZE"]
+        -> 4
 
     NOTES
-        This is what lets a step read 128 out of the archive instead of having
+        This is what lets a step read 4 out of the archive instead of having
         the number typed into it a second time.
     """
     if not os.path.exists(input_path):

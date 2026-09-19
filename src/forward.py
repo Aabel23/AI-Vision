@@ -74,6 +74,7 @@ from src.image_process.main import activate
 from src.image_process.main import conv_filter
 from src.image_process.main import head
 from src.image_process.main import pooling
+from models import weights as weights_module
 
 # Which module runs each kind of step named in the pipeline file. This is the
 # one place a new kind of layer has to be registered.
@@ -95,14 +96,14 @@ TRAINING_FILE = "models/training.json"
 # Which sample to run when none is given. The label is named separately rather
 # than worked out from the image path: guessing one from the other is a rule
 # that only holds until a dataset is laid out differently.
-SAMPLE_IMAGE = "data/images/train/00001bcc92282a38.jpg"
-SAMPLE_LABEL = "data/labels/train/00001bcc92282a38.txt"
+SAMPLE_IMAGE = "data/images/train/0a07b5572d3e4602.jpg"
+SAMPLE_LABEL = "data/labels/train/0a07b5572d3e4602.txt"
 
-INPUT_ARRAY = "src/progress/input.npy"
+INPUT_ARRAY = "src/result/rundata/input.npy"
 
 # Which entry of the step list to begin at, counting from 1. Leaving it at 1
 # runs everything. A larger number resumes from arrays an earlier run left in
-# src/progress, which saves repeating steps that have not changed.
+# src/result/rundata, which saves repeating steps that have not changed.
 START_STEP = 1
 
 
@@ -249,7 +250,8 @@ def run_pipeline(image_path=SAMPLE_IMAGE, label_path=SAMPLE_LABEL,
 
 
 
-def run_in_memory(image_path, label_path, weights, layer_count=4):
+def run_in_memory(image_path, label_path, weights,
+                  conv_channels=None, pool_after_layers=None):
     """
     WHAT IT DOES
         Run the same forward chain without touching disk, and score it.
@@ -261,15 +263,26 @@ def run_in_memory(image_path, label_path, weights, layer_count=4):
         3. Build the target from the label and score the grid against it.
 
     PARAMETERS
-        image_path (str)  : the .jpg to run.
-        label_path (str)  : the matching .txt.
-        weights (dict)    : the whole weight set, already in memory.
-        layer_count (int) : how many convolution blocks to run.
+        image_path (str)         : the .jpg to run.
+        label_path (str)         : the matching .txt.
+        weights (dict)           : the whole weight set, already in memory.
+        conv_channels (list)     : how many convolution layers to run, and
+                                   how many filters each one has. Default
+                                   None reads models.weights.CONV_CHANNELS,
+                                   so this stays in step with whatever
+                                   architecture created_weights() built
+                                   without an edit here.
+        pool_after_layers (list) : which of those layers (1-based) are
+                                   followed by a pool, same default source:
+                                   models.weights.POOL_AFTER_LAYERS. Not
+                                   every layer pools - conv_channels can be
+                                   longer than pool_after_layers.
 
     RETURNS
         tuple: (stages, target, parts). stages holds every array the backward
-               pass will need, keyed as 'input', 'conv1', 'relu1', 'pool1' and
-               so on up to 'head'. parts is what loss.compute_loss returned.
+               pass will need, keyed as 'input', 'conv1', 'relu1', ... 'convN',
+               'reluN', and 'pool1' through 'poolP' (P = len(pool_after_layers),
+               not N), up to 'head'. parts is what loss.compute_loss returned.
 
     EXAMPLE
         stages, target, parts = run_in_memory(image, label, weights)
@@ -278,24 +291,43 @@ def run_in_memory(image_path, label_path, weights, layer_count=4):
 
     NOTES
         This is the same arithmetic the step files perform, called through the
-        same functions. What it skips is writing 39 arrays out and reading them
-        back, which measured 0.9 of the 1.0 second a picture used to take. The
-        step files are still there and still run on their own; this path is for
+        same functions. What it skips is writing arrays out and reading them
+        back, which is most of the time a picture used to take. The step files
+        are still there and still run on their own; this path is for
         training, where nobody is watching the intermediate arrays.
+
+        A layer only pools when its number is in pool_after_layers - the
+        first version of this function pooled after every layer, which was
+        true only for the four-layer architecture it was written against.
+        Reading the schedule from models.weights instead of assuming it
+        keeps this function correct if the architecture grows or shrinks
+        again without needing a matching edit here.
     """
+    if conv_channels is None:
+        conv_channels = weights_module.CONV_CHANNELS
+    if pool_after_layers is None:
+        pool_after_layers = weights_module.POOL_AFTER_LAYERS
+
+    pool_after = set(pool_after_layers)
+
     stages = {"input": data_loader.load_image(image_path)}
     signal = stages["input"]
+    pool_index = 0
 
-    for layer in range(1, layer_count + 1):
+    for layer in range(1, len(conv_channels) + 1):
         convolved = conv_filter.conv2d(signal, weights[f"conv{layer}_kernel"],
                                        weights[f"conv{layer}_bias"])
         activated = activate.relu(convolved)
-        pooled = pooling.max_pool2d(activated)
 
         stages[f"conv{layer}"] = convolved
         stages[f"relu{layer}"] = activated
-        stages[f"pool{layer}"] = pooled
-        signal = pooled
+        signal = activated
+
+        if layer in pool_after:
+            pool_index += 1
+            pooled = pooling.max_pool2d(activated)
+            stages[f"pool{pool_index}"] = pooled
+            signal = pooled
 
     stages["head"] = head.conv1x1(signal, weights["head_kernel"],
                                   weights["head_bias"])

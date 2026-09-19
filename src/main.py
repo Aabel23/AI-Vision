@@ -54,8 +54,6 @@
 #          python -m src.main train
 # =============================================================================
 
-import contextlib
-import io
 import json
 import os
 import random
@@ -202,7 +200,7 @@ def train(sample_count=None, training_file=TRAINING_FILE):
 
 
 USAGE = """usage:
-  python -m src.main                 detect on one image, ending in boxes.jpg
+  python -m src.main                 detect on one image, ending in result.jpg
   python -m src.main --train         train on the whole split, until the target
   python -m src.main --train 20      train on the first 20 images
 """

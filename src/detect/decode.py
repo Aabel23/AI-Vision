@@ -11,10 +11,10 @@
 #      This file is one isolated step of the pipeline. It imports nothing from
 #      this project; the grid arrives as a file on disk.
 #
-#          src/progress/head.npy    (5, 8, 8), the prediction grid
+#          src/result/rundata/head.npy    (5, 8, 8), the prediction grid
 #                        |
 #                        v
-#          src/progress/boxes.txt   one line per box, same format as a label
+#          src/result/boxes.txt   one line per box, same format as a label
 #
 #      Nothing can be drawn straight from the grid: the head is a dot product,
 #      so its output runs from minus infinity to plus infinity, while a
@@ -48,7 +48,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - src/progress/head.npy
+#      - src/result/rundata/head.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the pipeline in order later on
@@ -60,8 +60,11 @@
 
 import numpy as np
 
-# Where intermediate files are kept, relative to the repository root.
-PROGRESS_FOLDER = "src/progress"
+# Where intermediate files are kept, relative to the repository root. Two
+# folders, not one: the raw arrays a run leaves behind live under rundata, while
+# boxes.txt is a result a human reads and stays one level up beside result.jpg.
+RESULT_FOLDER = "src/result"
+RUNDATA_FOLDER = "src/result/rundata"
 
 # Where the architecture is described, relative to the repository root. The
 # order of the rows in the grid is read from there rather than numbered here,
@@ -102,9 +105,9 @@ def input_path():
         str: the grid the output head produced.
 
     EXAMPLE
-        input_path()  -> "src/progress/head.npy"
+        input_path()  -> "src/result/rundata/head.npy"
     """
-    return f"{PROGRESS_FOLDER}/head.npy"
+    return f"{RUNDATA_FOLDER}/head.npy"
 
 
 def output_path():
@@ -116,9 +119,9 @@ def output_path():
         str: the path the boxes are saved to.
 
     EXAMPLE
-        output_path()  -> "src/progress/boxes.txt"
+        output_path()  -> "src/result/boxes.txt"
     """
-    return f"{PROGRESS_FOLDER}/boxes.txt"
+    return f"{RESULT_FOLDER}/boxes.txt"
 
 
 def load_value_names(weights_file=WEIGHTS_FILE):
@@ -197,7 +200,7 @@ def decode_grid(grid, value_names, score_threshold=SCORE_THRESHOLD):
                     'score', 'row' and 'col' saying which cell produced it.
 
     EXAMPLE
-        decode_grid(np.load("src/progress/head.npy"))[0]
+        decode_grid(np.load("src/result/rundata/head.npy"))[0]
         -> {'cx': 0.2558, 'cy': 0.6028, 'w': 0.2506, 'h': 0.5645,
             'score': 0.8602, 'row': 4, 'col': 2}
 
@@ -253,7 +256,7 @@ def write_boxes(boxes, text_path):
         None. The file is written as a side effect.
 
     EXAMPLE
-        write_boxes(boxes, "src/progress/boxes.txt")
+        write_boxes(boxes, "src/result/boxes.txt")
         file holds: 0 0.2558 0.6028 0.2506 0.5645
 
     NOTES

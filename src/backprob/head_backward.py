@@ -14,8 +14,8 @@
 #      arrives, and the only question is how it travels through one 1 x 1
 #      convolution.
 #
-#          src/progress/grad_head.npy  how the loss reacts to each output
-#          src/progress/pool4.npy      what the head was fed going forward
+#          src/result/rundata/grad_head.npy  how the loss reacts to each output
+#          src/result/rundata/pool4.npy      what the head was fed going forward
 #          models/weights.npz          head_kernel, to route the gradient down
 #                        |
 #                        v
@@ -60,7 +60,7 @@
 #
 #  DEPENDS ON (what this file needs)
 #      - numpy
-#      - models/weights.npz, src/progress/grad_head.npy, src/progress/pool4.npy
+#      - models/weights.npz, src/result/rundata/grad_head.npy, src/result/rundata/pool4.npy
 #
 #  USED BY (who needs this file)
 #      - whatever runs the backward chain
@@ -72,7 +72,7 @@
 
 import numpy as np
 
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 WEIGHTS_FILE = "models/weights.npz"
 
 
@@ -207,19 +207,19 @@ def main(grad_file=None, input_file=None, kernel_grad_file=None,
         -> (128, 8, 8)
     """
     if grad_file is None:
-        grad_file = f"{PROGRESS_FOLDER}/grad_head.npy"
+        grad_file = f"{RESULT_FOLDER}/grad_head.npy"
 
     if input_file is None:
-        input_file = f"{PROGRESS_FOLDER}/pool4.npy"
+        input_file = f"{RESULT_FOLDER}/pool4.npy"
 
     if kernel_grad_file is None:
-        kernel_grad_file = f"{PROGRESS_FOLDER}/grad_head_kernel.npy"
+        kernel_grad_file = f"{RESULT_FOLDER}/grad_head_kernel.npy"
 
     if bias_grad_file is None:
-        bias_grad_file = f"{PROGRESS_FOLDER}/grad_head_bias.npy"
+        bias_grad_file = f"{RESULT_FOLDER}/grad_head_bias.npy"
 
     if input_grad_file is None:
-        input_grad_file = f"{PROGRESS_FOLDER}/grad_pool4.npy"
+        input_grad_file = f"{RESULT_FOLDER}/grad_pool4.npy"
 
     grad_output = np.load(grad_file)
     layer_input = np.load(input_file)

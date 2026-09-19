@@ -25,8 +25,8 @@
 #      onto it. Dropping it instead would quietly starve every edge pixel of
 #      part of its gradient.
 #
-#          src/progress/grad_conv{LAYER}.npy    gradient arriving from ReLU
-#          src/progress/pool{LAYER-1}.npy       what this layer was fed
+#          src/result/grad_conv{LAYER}.npy    gradient arriving from ReLU
+#          src/result/pool{LAYER-1}.npy       what this layer was fed
 #          models/weights.npz                   conv{LAYER}_kernel
 #                        |
 #                        v
@@ -63,7 +63,7 @@
 
 import numpy as np
 
-PROGRESS_FOLDER = "src/progress"
+RESULT_FOLDER = "src/result/rundata"
 WEIGHTS_FILE = "models/weights.npz"
 
 # Which layer this run handles. 1 to 4 are the convolution blocks.
@@ -82,9 +82,9 @@ def input_path(layer):
         str: the gradient the activation of the same layer handed down.
 
     EXAMPLE
-        input_path(4)  -> "src/progress/grad_conv4.npy"
+        input_path(4)  -> "src/result/rundata/grad_conv4.npy"
     """
-    return f"{PROGRESS_FOLDER}/grad_conv{layer}.npy"
+    return f"{RESULT_FOLDER}/grad_conv{layer}.npy"
 
 
 def forward_path(layer):
@@ -99,13 +99,13 @@ def forward_path(layer):
         str: the image for layer 1, the pooling output below it otherwise.
 
     EXAMPLE
-        forward_path(1)  -> "src/progress/input.npy"
-        forward_path(4)  -> "src/progress/pool3.npy"
+        forward_path(1)  -> "src/result/rundata/input.npy"
+        forward_path(4)  -> "src/result/rundata/pool3.npy"
     """
     if layer == 1:
-        return f"{PROGRESS_FOLDER}/input.npy"
+        return f"{RESULT_FOLDER}/input.npy"
 
-    return f"{PROGRESS_FOLDER}/pool{layer - 1}.npy"
+    return f"{RESULT_FOLDER}/pool{layer - 1}.npy"
 
 
 def output_paths(layer):
@@ -121,17 +121,17 @@ def output_paths(layer):
 
     EXAMPLE
         output_paths(4)
-        -> ("src/progress/grad_conv4_kernel.npy",
-            "src/progress/grad_conv4_bias.npy",
-            "src/progress/grad_pool3.npy")
+        -> ("src/result/rundata/grad_conv4_kernel.npy",
+            "src/result/rundata/grad_conv4_bias.npy",
+            "src/result/rundata/grad_pool3.npy")
     """
-    kernel_file = f"{PROGRESS_FOLDER}/grad_conv{layer}_kernel.npy"
-    bias_file = f"{PROGRESS_FOLDER}/grad_conv{layer}_bias.npy"
+    kernel_file = f"{RESULT_FOLDER}/grad_conv{layer}_kernel.npy"
+    bias_file = f"{RESULT_FOLDER}/grad_conv{layer}_bias.npy"
 
     if layer == 1:
-        below_file = f"{PROGRESS_FOLDER}/grad_input.npy"
+        below_file = f"{RESULT_FOLDER}/grad_input.npy"
     else:
-        below_file = f"{PROGRESS_FOLDER}/grad_pool{layer - 1}.npy"
+        below_file = f"{RESULT_FOLDER}/grad_pool{layer - 1}.npy"
 
     return kernel_file, bias_file, below_file
 

@@ -22,20 +22,20 @@
   "shuffle": true,
   "advance_on_precision": false,
   "max_attempts_per_sample": 40,
-  "progress_every": 50,
+  "progress_every": 10,
   "learning_rate": 0.001,
   "target_precision": 0.5,
   "eval_samples": 20,
-  "eval_threshold": 0.6,
+  "eval_threshold": 0.5,
   "forward_pipeline": "models/pipeline.json",
   "forward_until": "head",
   "backward_chain": "models/backward.json",
   "split": "train",
   "loss_step": {
     "step": "loss",
-    "input_file": "src/progress/head.npy",
-    "target_file": "src/progress/target.npy"
+    "input_file": "src/result/rundata/head.npy",
+    "target_file": "src/result/rundata/target.npy"
   },
-  "log_file": "src/progress/log.txt",
-  "preview_file": "src/progress/output.jpg"
+  "log_file": "src/result/training.txt",
+  "preview_file": "src/result/preview.jpg"
 }
